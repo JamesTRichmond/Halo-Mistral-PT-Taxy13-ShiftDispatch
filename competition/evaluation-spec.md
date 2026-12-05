@@ -150,7 +150,7 @@ is frozen.
 The planned judge-facing command scores one model on the 240-case manifest:
 
 ```bash
-python scripts/evaluation/shiftdispatch_eval.py \
+python <planned-task-evaluator> \
   --model <model-or-endpoint> \
   --manifest competition/evaluation/manifests/shiftdispatch-final-v1.json \
   --seeds 17 43 101 \
@@ -176,7 +176,7 @@ Selection orders eligible stable IDs by SHA-256 of `20261204 || stable_id`. Stor
 licenses and file hashes. The separate planned command is:
 
 ```bash
-python scripts/evaluation/regression_eval.py \
+python <planned-regression-evaluator> \
   --model <model-or-endpoint> \
   --manifest competition/evaluation/manifests/general-regression-v1.json \
   --seeds 17 43 101 \
@@ -362,10 +362,10 @@ subscription access alone is not authorization.
 
 | Lane | Contributors and owned paths | Inputs and outputs | Acceptance and handoff | Dependencies, resources and stop conditions |
 |---|---|---|---|---|
-| 1. Specification, scorer and Halo runs | Halo Engineer writes `competition/evaluation-spec.md`, `competition/evaluation/contracts/**`, `scripts/evaluation/shiftdispatch_*` and ShiftDispatch configs on `task/gate1b-halo`; Governor read-only review | Approved contract to schema, scorer, fixtures, configs and run logs | Schema tests, fixture tests, 50-item probes and 3 to 5-step smoke; hand to Governor through Deputy | Starts after Gate 1 for implementation; no production data dependency for fixtures; stop after two failures with one root cause |
+| 1. Specification, scorer and Halo runs | Halo Engineer writes `competition/evaluation-spec.md`, `competition/evaluation/contracts/**`, future ShiftDispatch evaluator entry points and ShiftDispatch configs on `task/gate1b-halo`; Governor read-only review | Approved contract to schema, scorer, fixtures, configs and run logs | Schema tests, fixture tests, 50-item probes and 3 to 5-step smoke; hand to Governor through Deputy | Starts after Gate 1 for implementation; no production data dependency for fixtures; stop after two failures with one root cause |
 | 2. Synthetic scenarios and preference pairs | Halo Engineer owns `data-generation/shiftdispatch/**`; an authorized Vibe draft may arrive on `draft/vibe-scenarios` and is reviewed before cherry-pick | Frozen schema, source packet IDs and leakage rules to draft scenarios, pair provenance and manifests | Deterministic scorer acceptance, balanced coverage, human sample audit and zero unresolved leakage flags; hand to Lane 1 | Fixtures may start after Gate 1; production generation waits for schema, verifier and leakage approval; stop on verifier precision below 0.98 or budget guard failure |
 | 3. Offline authoritative source packets | Halo Engineer owns `competition/sources/**` on `task/gate1b-sources`; Tavily and Firecrawl are tools, not authorities | Issuer pages to reviewed immutable packets and rule records | Source-class separation, original-text comparison, effective dates and hashes; hand packet manifest to Lane 2 | Discovery may start after Gate 1; no paid calls until controls verified; stop on unverifiable provenance or jurisdiction ambiguity |
-| 4. Compute, sandbox and evaluation infrastructure | Halo Engineer owns `competition/evaluation/runtime/**`, `scripts/infrastructure/shiftdispatch/**` and infrastructure notes on `task/gate1b-infra` | Provider inventory and frozen contracts to sandbox image, runners, cost probe and artifact layout | MBPP limit tests, endpoint parity, immutable image digest, cost estimate and clean-checkout command; hand to Lane 1 | Free offline work may start after Gate 1; paid compute waits for verified credits, hard billing controls and James's authorization; stop before any cash charge or unbounded retry |
+| 4. Compute, sandbox and evaluation infrastructure | Halo Engineer owns future evaluation-runtime and ShiftDispatch-infrastructure directories plus infrastructure notes on `task/gate1b-infra` | Provider inventory and frozen contracts to sandbox image, runners, cost probe and artifact layout | MBPP limit tests, endpoint parity, immutable image digest, cost estimate and clean-checkout command; hand to Lane 1 | Free offline work may start after Gate 1; paid compute waits for verified credits, hard billing controls and James's authorization; stop before any cash charge or unbounded retry |
 
 Each lane uses its named worktree and branch from `work`. No lane edits `competition/submission.yaml` or
 `competition/SUBMISSION.md`; Halo Engineer alone reconciles those shared files on the integration branch. A handoff
