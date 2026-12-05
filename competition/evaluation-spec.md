@@ -8,8 +8,8 @@ been implemented, and no training or credit-consuming evaluation has run.
 | State | Decision |
 |---|---|
 | Approved by James | Track `ft-mistral`; model `mistralai/Ministral-3-8B-Instruct-2512-BF16`; recommendation-only ShiftDispatch scope; strict case success; a maximum 1.5 percentage-point regression loss in every category; Morgan's renewal needs both HR verification and recorded EHS approval; cash overage is $0 |
-| Proposed here | Output schema and scorer contract; 60 task-development and 240 sealed task cases; general-regression collections and sizes; three inference seeds; paired bootstrap; task-improvement threshold; training-stage sizes; resource estimates; four-lane implementation contract |
-| Unresolved | Exact Hub model revision; dataset and scorer revisions; whether the proposed bootstrap treatment of sparse or degenerate results is acceptable; verified provider balances, rates, expiry and hard billing controls; available GPU types; LoRA serving path; final training method; final public branch and artifact addresses |
+| Proposed here | Output schema and scorer contract; 60 task-development and 240 sealed task cases; general-regression collections and sizes; three inference seeds; fixed-weight cluster bound; task-improvement threshold; training-stage sizes; resource estimates; four-lane implementation contract |
+| Unresolved | Exact Hub model revision; dataset and scorer revisions; James's approval of the replacement cluster bound and thresholds; verified provider balances, rates, expiry and hard billing controls; available GPU types; LoRA serving path; final training method; final public branch and artifact addresses |
 
 The approved strict-success definition and regression ceiling do not depend on the unresolved choices. A proposal
 becomes fixed only after James closes Gate 1 or a later gate that names it.
@@ -240,57 +240,60 @@ averaged before inference and remain attached to their item.
 The approved observed rule is unchanged: a category fails when its estimate exceeds 0.015. Gains in another category
 cannot offset it.
 
-### Proposed primary bootstrap
+### Proposed paired regression bound
 
-The candidate procedure uses a paired, stratified cluster bootstrap with 10,000 resamples and NumPy `PCG64` seed
-20261204. The sampling unit is
-`variant_group_id`, or the item when it has no related variant. Resample clusters with replacement within each stratum,
-retain each cluster's full three-seed vectors, and renormalize item weights to the stratum's fixed target weight. The
-acceptance bound is the one-sided 99th percentile with the `higher` quantile rule. Report the point estimate, a
-two-sided 95% percentile interval for description and the one-sided 99% upper bound for acceptance.
+Freeze the item roster, strata, weights and dependence groups before seeing outputs. Each item contributes its
+three-seed mean difference. Give each item equal weight inside its stratum and retain the category stratum masses
+above. Collapse each dependence group to its weighted mean X and total weight w, even across strata. Weights sum to
+one. Use context groups for reading, shared problem families for arithmetic and coding, shared prompt variants for
+IFEval, and common source scenarios for extraction. Treat formats as fixed strata only when independent source
+records within each format are defensible. Correlated templates or shared random effects spanning groups require
+coarser grouping. If independence cannot be defended, report the frozen-suite estimate and INCONCLUSIVE confidence.
+A task item, seed or variant cannot contribute a second independent observation.
 
-A `variant_group_id` may occur in only one category and stratum. The frozen manifest must contain at least 200
-independent clusters per category, and no cluster may carry more than 5% of its category's normalized weight. A
-cross-stratum group, duplicate item ID, missing group ID, nonpositive weight or failure to preserve each stratum's
-declared weight makes the run invalid. The bootstrap implementation must unit-test that all members of a selected
-cluster move together and that each replicate preserves the target stratum weights.
+For independent bounded cluster means X_j in [-1,1] with fixed weights, target mu=sum(w_j E[X_j]) conditional on
+this design and fixed decoding protocol. For each proposed upper endpoint m < 1 use the product of factors
 
-Five one-sided 99% category bounds have at least 95% simultaneous confidence by the union bound only when each bound
-has its stated coverage for the sampling design. Shared benchmark sources, fixed collections and dependent templates
-limit a population interpretation. The strongest immediate claim is preservation on the frozen suite and its
-predeclared resampling distribution, not on every general-capability prompt.
+    E(m) = product_j [1 + 0.90 (w_j / max(w)) (m - X_j) / (1 - m)].
 
-`competition/evaluation/validate_statistics.py` probes behavior at n = 427, 541 and 1,000 with degenerate, sparse,
-balanced and above-margin ternary differences. Its Monte Carlo result is a screening diagnostic rather than a proof
-of the stratified cluster implementation. With 1,000 outer trials and 10,000 resamples, the sparse-boundary coverage
-was 0.946, 0.961 and 0.985, respectively. The candidate therefore misses its 0.99 target and is rejected for PASS
-decisions in this revision. No regression category may pass until a replacement is specified, exercised on
-fractional three-seed means, unequal cluster sizes and stratified weights, and clears a predeclared coverage grid with
-Monte Carlo confidence intervals. Sparse discordances are not converted into certainty by repeated seeds.
+Each factor is positive and nondecreasing in m. Under mu >= m, the arithmetic mean of expected factors is at most
+one. Independence and the arithmetic-geometric mean inequality give E[E(m)] <= 1. Markov's inequality bounds the
+chance of E(m) >= 100 by 1%. Invert the test: U is the infimum m in [-1,1) reaching 100, or 1 if none reaches it.
+Use summed log1p terms and compare directly at the margin to avoid rounding. The bet 0.90 is fixed before outcomes.
+Five one-sided 99% upper bounds give at least 95% simultaneous coverage by union bound, conditional on the stated
+assumptions. The population is limited to the predeclared sampling design. A curated fixed suite alone supplies
+descriptive outcomes.
 
-### Secondary harmful-item diagnostic
+FAIL if the observed loss exceeds 0.015, as James specified. This observed-score veto has no confidence interpretation.
+Otherwise PASS if the design is valid and E(0.015) >= 100. All other results are INCONCLUSIVE. Require five PASS
+results. With b gain-only items and c harm-only items in binary concordant-seed examples, b>0,c=0 increases evidence
+over all-zero at the same weights. With b=c=0 the bound remains positive: for n equally weighted independent items
+the evidence at the margin is (1+0.90*0.015/0.985)^n. About 339 units suffice. Unequal cluster weights can leave the
+same item count inconclusive. A rare harmful change sharply reduces evidence. Fractional and mixed seed outcomes
+use the actual signed means. Keep the any-seed harmful count and 99% one-sided Clopper-Pearson upper endpoint
+as a secondary binomial diagnostic for independent exchangeable item indicators. Label that endpoint descriptive
+where clustering or stratification violates that assumption.
 
-An item is `any-seed harmful` when the trained model fails on any seed for which the base succeeds. Report its count
-and a one-sided 99% Clopper-Pearson upper bound. This estimates the probability of any observed harm, not net mean
-loss; it ignores trained-model gains and is therefore more conservative. It is secondary and cannot silently replace
-the primary net-loss procedure. For reference, zero harmful items among 427 gives an upper bound of about 1.073
-percentage points under the binomial assumptions.
+Alternatives on the same weighted cluster means and five-category allocation:
 
-### Regression decisions
+* Weighted Hoeffding adds sqrt(2 log(100) sum(w²)) to the observed loss. It admits heterogeneity and bounded
+  independent clusters. Its radius is unchanged for sparse, gain-only and all-zero observations. At zero it takes
+  over 40,900 equally weighted units to certify this margin.
+* The previous paired stratified percentile bootstrap resampled entire clusters and averaged seeds before inference.
+  Sparse harm gives a small empirical upper tail, gain-only samples include no unseen harm, and all-zero data give
+  zero width. Its nominal 99% category bounds had sparse-boundary coverage 94.6%, 96.1% and 98.5% at 427, 541
+  and 1,000 items. Retain validate_statistics.py with its original defaults. This method cannot certify the gate.
 
-For each category:
-
-- `FAIL`: observed paired mean loss is greater than 0.015.
-- `PASS`: observed loss is at most 0.015, the primary upper bound is at most 0.015, the coverage diagnostic's one-sided
-  99% Monte Carlo lower bound is at least 0.99 at every predeclared boundary scenario, and all cluster-validity checks
-  pass.
-- `INCONCLUSIVE`: observed loss is at most 0.015 but the upper bound exceeds 0.015, the empirical bootstrap is
-  degenerate, validation misses its coverage target, or the effective cluster count is insufficient.
-
-Every category must pass for the proposed regression release gate. One fail fails the gate; one inconclusive result
-keeps it open. The current candidate cannot produce PASS and remains a Gate 1 blocker. James must eventually approve
-the replacement confidence rule, including whether a degenerate all-zero category should remain inconclusive or may
-use a separately justified conservative bound; approval of the failed candidate is not requested.
+Run validate_cluster_bound.py in the evaluation directory. Each row gives n, distribution, grouped flag, coverage,
+Monte Carlo SE, PASS and FAIL fractions. NumPy PCG64 seed 20261205, 50,000 trials per cell, 42 cells. Equal
+singletons and two half-weight strata with perfectly dependent pairs cover sparse harm, gain-only, zero, boundary,
+near-boundary, improvement and clearly excessive loss. Fractional outcomes correspond to one discordant seed of
+three. Coverage ranged from 0.99842 to 1, maximum estimated SE 0.00018. Zero observed misses in 50,000 trials
+have a one-sided 99% binomial upper miss-rate bound of 0.000093. At n=427, grouped clearly improving cases passed
+83.92%, clearly failing cases failed 97.788%, and all-zero grouped cases remained inconclusive. These are design
+stress tests. Independence and correct weights supply the proof. If the cluster inventory makes certification
+unaffordable, James may accept an explicitly descriptive suite claim or approve additional independent clusters
+before evaluation under a new frozen design.
 
 ### Task improvement
 
@@ -412,3 +415,51 @@ generation and full training remain blocked until their dependencies pass.
 Before closing Gate 1, James's Mistakes & Deltas check-in must state what was wrong in the first specification, what
 changed in the scoring or statistical contract, and why the final design prevents the same error. The next stage does
 not unlock on approval without that causal account.
+
+## Decisions and dependencies for Governor review
+
+| Decision | State and source |
+|---|---|
+| Strict case success and observed loss ceiling of 1.5 points in each category | APPROVED by James |
+| Five-point task gain and the companion task criteria above | PROPOSED by Engineer for James |
+| Fixed-weight bound, all-zero inversion and five-category confidence allocation | PROPOSED by Engineer for James |
+| Temperature 0.2, seeds 17/43/101, original sample sizes | PROPOSED, retained from PR #2 |
+| Judge scores 240 task cases per seed per model; 3,968 general items form separate evidence | PROPOSED, Governor scope for James's design signoff |
+| Gate 1 closure | BLOCKED pending Governor review, Deputy reconciliation and James's decisions and causal check-in |
+
+Gold authors derive the action sets from job scope, applicable dated rules, travel, parts and appointment evidence.
+A renewal certificate establishes training only. Known pending HR or EHS activation blocks assignment. An unknown
+material input with no decisive blocker requires the missing fact. Check every required relation against one complete
+gold plan. Equal IDs use exact Unicode scalar sequences, case-sensitive, with no trimming or folding. JSON syntax
+whitespace is allowed. Arrays compare as sets after duplicate rejection. Sort tuples by their exact typed fields.
+Use explicit date-time format validation; canonicalize an offset timestamp to its exact UTC instant before comparison.
+A reschedule has null technician. Every case needs a nonempty action set. JSON null is a literal, never the string
+"null". A hold recommends no schedule mutation. NOT_EXECUTED reports recommendation-only status in every class.
+A structured uncertain response needs an allowed hold and the exact missing fact. Correct schema with wrong evidence,
+an ID prefixed by a space, duplicate evidence or an invented approval scores zero. Permuting valid evidence preserves
+success. A contradiction only in explanation goes to human release review. Production fixture execution is pending.
+
+SQuAD maps the entire case-sensitive token ABSTAIN after ASCII edge trimming to empty; reject empty raw responses.
+Otherwise apply official exact-match normalization. GSM8K accepts one final field on the last line prefixed by
+"FINAL: " and a signed decimal number with digits on both sides of an optional decimal point. Compare exact decimal
+values. Abstention, null, multiple final fields and missing answers fail. Extraction requires exactly the declared
+keys, types and values, including literal null for absent fields; compare strings exactly with no implicit date or
+whitespace conversion. Freeze canonical ISO dates in the gold. Render the fixed explicit system message before
+tokenization on every path and compare both bytes and token IDs under two mocked host dates before any baseline.
+
+| Gate and deadline | Owner, first action, evidence and dependency |
+|---|---|
+| Gate 1 before implementation | James selects the proposed rules above after Governor review and Deputy reconciliation. Freeze class definitions, cluster assumptions, verifier and leakage contract. |
+| Lane 1 immediately after closure | Engineer owns evaluation contracts, schema, statistics and scorer in competition/evaluation and task entry points. Build only hand-authored scorer fixtures first. Pin Hub, tokenizer and template revisions before rendering any model probe. Deliver fixture verdicts to Governor. |
+| Lane 2 after closure | Engineer on task/gate1b-data owns data-generation/shiftdispatch. Draft dev-only scenario skeletons. Production waits for accepted source packets, executable verifier and leakage checks. Vibe needs James's scoped authorization. |
+| Lane 3 after closure | Engineer on the sources branch owns competition/sources. Index issuer snapshots and separately label fictional employer records. Deliver reviewed hashes before any derived scenario enters production. |
+| Lane 4 after closure | Engineer on the infra branch owns competition/infra exclusively. Inspect credit and hard billing evidence offline. Deliver sandbox isolation and reference-probe results before any MBPP model code runs. Verify model serving on vLLM via adapter or merged full composite before scheduled eval. |
+| Artifact freeze before baseline | Engineer pins all dataset revisions, split/group roster, source hashes and scorer revision. Governor checks sealed cases are absent from probes and curriculum. |
+| Before each credit-consuming probe or run | James authorizes a named estimate after provider evidence guarantees zero cash fallback. Stop on uncertain billing or the existing two-failure rule. |
+| Before release | James verifies selected App coverage and monitoring evidence and authorizes public artifacts. Governor requires clean offline replay before submission. |
+
+The eventual HF checkpoint is open-weight and trained in Halo. Prefetch public pinned weights, tokenizer, code and
+data as a separate preparation step. The judge command uses local artifacts with networking disabled, zero service
+credentials and zero external calls. A missing artifact fails preflight. Mistral API, Nebius, OpenAI, OpenRouter,
+Firecrawl, Tavily and White Circle are confined to offline preparation, acquisition or auxiliary grading outside
+the submitted scorer. Sealed cases stay out of all external services.

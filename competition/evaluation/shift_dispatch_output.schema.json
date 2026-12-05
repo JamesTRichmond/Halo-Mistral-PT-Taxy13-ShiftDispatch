@@ -24,10 +24,19 @@
     "execution_status": {"const": "NOT_EXECUTED"},
     "actions": {
       "type": "array",
+      "minItems": 1,
       "maxItems": 8,
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "allOf": [
+          {"if": {"properties": {"action_id": {"const": "REASSIGN_JOB"}}},
+           "then": {"properties": {"technician_id": {"type": "string"}, "proposed_start": {"type": "null"}}}},
+          {"if": {"properties": {"action_id": {"const": "RESCHEDULE_JOB"}}},
+           "then": {"properties": {"technician_id": {"type": "null"}, "proposed_start": {"type": "string", "format": "date-time"}}}},
+          {"if": {"properties": {"action_id": {"enum": ["HOLD_JOB", "NO_CHANGE"]}}},
+           "then": {"properties": {"technician_id": {"type": "null"}, "proposed_start": {"type": "null"}}}}
+        ],
         "required": [
           "action_id",
           "job_id",
