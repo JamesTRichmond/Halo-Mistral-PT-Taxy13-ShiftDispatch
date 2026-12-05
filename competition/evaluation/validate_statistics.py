@@ -23,23 +23,17 @@ SCENARIOS = {
 }
 
 
-def wilson_interval(
-    successes: int, trials: int, *, confidence: float
-) -> tuple[float, float]:
+def wilson_interval(successes: int, trials: int, *, confidence: float) -> tuple[float, float]:
     """Return a two-sided Wilson score interval for a Monte Carlo proportion."""
     z = NormalDist().inv_cdf(0.5 + confidence / 2)
     p = successes / trials
     denominator = 1 + z * z / trials
     center = (p + z * z / (2 * trials)) / denominator
-    half_width = (
-        z * np.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / denominator
-    )
+    half_width = z * np.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / denominator
     return max(0.0, center - half_width), min(1.0, center + half_width)
 
 
-def bootstrap_upper_from_counts(
-    counts: np.ndarray, *, draws: int, quantile: float, rng: np.random.Generator
-) -> float:
+def bootstrap_upper_from_counts(counts: np.ndarray, *, draws: int, quantile: float, rng: np.random.Generator) -> float:
     """Return the upper percentile bound after resampling the empirical -1/0/+1 distribution."""
     n = int(counts.sum())
     resampled = rng.multinomial(n, counts / n, size=draws)
@@ -81,9 +75,7 @@ def run(args: argparse.Namespace) -> dict:
                     "scenario": name,
                     "true_net_loss": truth,
                     "coverage": covered / args.trials,
-                    "coverage_wilson_99": wilson_interval(
-                        covered, args.trials, confidence=0.99
-                    ),
+                    "coverage_wilson_99": wilson_interval(covered, args.trials, confidence=0.99),
                     "acceptance_rate": accepted / args.trials,
                     "zero_difference_upper": zero_upper,
                     "one_harm_upper": one_harm_upper,
