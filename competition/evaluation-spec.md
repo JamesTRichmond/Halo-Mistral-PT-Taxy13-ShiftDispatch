@@ -1,7 +1,8 @@
 # ShiftDispatch Gate 1 contract
 
-Status: revised proposal for Governor review. Gate 1 remains open. No dataset has been generated, no scorer has
-been implemented, and no training or credit-consuming evaluation has run.
+Status: Gate 1 closed by James on 2026-12-05 after Governor readiness confirmation at
+`60a682b3ceb8263763fdc50fe0a6d08b6ec70a5b`. Gate 1b implementation is active. No training or
+credit-consuming evaluation has run.
 
 ## Decision register
 
@@ -11,8 +12,8 @@ been implemented, and no training or credit-consuming evaluation has run.
 | Proposed here | Output schema and scorer contract, 60 development cases, training-stage sizes, resource estimates and four-lane implementation contract |
 | Pending execution evidence | Hub, dataset and scorer revisions, verified provider balances, rates, expiry and hard billing controls, GPU availability, serving path, final training method and public artifacts |
 
-The approved strict-success definition and regression ceiling do not depend on the unresolved choices. A proposal
-becomes fixed only after James closes Gate 1 or a later gate that names it.
+James's Gate 1 closure fixes the task, regression, sampling, judge-scope and Option 1 follow-up contracts recorded
+below. Items explicitly assigned to later gates remain proposals until their named approval.
 
 ## Task contract
 
@@ -490,8 +491,8 @@ review. The deadline used by this project is the organizer's supplied extension:
 
 ## Gates and next review
 
-Gate 1 remains open pending Governor's final readiness confirmation, Deputy reconciliation and James's formal
-close. Gate 1b implements fixtures, scorers, manifests, cost controls and smokes only after closure.
+Gate 1 closed on 2026-12-05 after Governor readiness confirmation, Deputy reconciliation and James's formal
+close. Gate 1b now implements fixtures, scorers, manifests, cost controls and smoke tests.
 
 James completed the Mistakes & Deltas check-in. The original bootstrap achieved 94.6% coverage against a
 99% target in the 427-item sparse-boundary diagnostic. Rare harms were underrepresented in empirical tails,
@@ -513,7 +514,7 @@ required evidence in a different order passes the same set comparison.
 | Card 8. Judge reruns only 240 cases, with separate general verification and scoped verdict | APPROVED by James |
 | Card 9. Conditional general-suite authorization, hard $0 overage and bounded symmetric retries | APPROVED by James |
 | Cards 10–11. Causal check-in on coverage and scoring | COMPLETED by James |
-| Gate 1 closure | PENDING Governor final readiness confirmation and James's formal close |
+| Gate 1 closure | CLOSED by James on 2026-12-05 after Governor readiness confirmation at `60a682b3ceb8263763fdc50fe0a6d08b6ec70a5b` |
 
 Gold authors derive the action sets from job scope, applicable dated rules, travel, parts and appointment evidence.
 A renewal certificate establishes training only. Known pending HR or EHS activation blocks assignment. An unknown
