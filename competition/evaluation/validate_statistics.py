@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from statistics import NormalDist
 
 import numpy as np
-
 
 SAMPLE_SIZES = (427, 541, 1000)
 SCENARIOS = {
@@ -107,7 +107,7 @@ def main() -> int:
     parser.add_argument("--quantile", type=float, default=0.99)
     parser.add_argument("--margin", type=float, default=0.015)
     args = parser.parse_args()
-    print(json.dumps(run(args), indent=2, sort_keys=True))
+    sys.stdout.write(json.dumps(run(args), indent=2, sort_keys=True) + "\n")
     return 0
 
 
