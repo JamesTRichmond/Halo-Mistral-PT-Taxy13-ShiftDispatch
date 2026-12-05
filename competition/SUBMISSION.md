@@ -42,4 +42,4 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 <!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
-- Rules read and accepted by: <!-- @github-handle, YYYY-MM-DD -->
+- Rules read and accepted by: @JamesTRichmond, 2026-12-04; Participating solo; The competition deadline was extended to December 13, 2026 at 11:59 p.m. CET (5:59 p.m. Eastern ET).
