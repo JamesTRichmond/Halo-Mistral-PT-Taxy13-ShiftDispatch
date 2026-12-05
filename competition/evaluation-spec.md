@@ -191,7 +191,7 @@ python <planned-regression-evaluator> \
 ```
 
 Gate 1b must implement this command. Evidence consists of the pinned manifest, scorer revisions, rendered prompts,
-raw and parsed responses, per-item results, aggregate JSON, bootstrap report and environment manifest. The final
+raw and parsed responses, per-item results, aggregate JSON, confidence-bound report and environment manifest. The final
 general suite has 3,968 items, 11,904 completions per model and 23,808 for base versus trained.
 
 Use one 50-item sandbox probe per regression category before final materialization:
@@ -307,29 +307,78 @@ weight assumptions above.
 
 ### Independent assessment and all-zero triage
 
-For an INCONCLUSIVE outcome within all observed ceilings, hold promotion and require a second independent
-assessment before release. Before opening either assessment, register the first decision run and the follow-up
-trigger, disjoint sealed scenario clusters, dataset slices, seed set, model and harness revisions, metric formula,
-weights, deadlines and cutoffs. Retain both assessments separately. Reusing prompts with new seeds cannot supply
-independent clusters. Only the first pre-specified run may establish promotion: all observed ceilings and confidence
-criteria must hold there. A second assessment documents uncertainty and cannot upgrade a valid first-run hold or FAIL.
-No pooling, threshold tuning, cherry-picking, or post-hoc reruns. Without independent evidence or affordable
-preauthorized capacity the release stays held.
+**Option 1 (approved by James).** Freeze both assessments before viewing any outputs. Register disjoint sealed
+cluster rosters for task and regression, candidate and Base revisions, seeds, weights, formulas, cutoffs, retry
+policy and the follow-up trigger. Each assessment has the same class/category sizes and acceptance rules. Run 2
+requires fresh independent scenario families and regression units, including independence from Run 1. Neither
+the checkpoint nor the procedure may be selected or modified using Run 1 results.
 
-For an all-zero category allow one read-only audit of retained harness joins, logs, checkpoint paths and config
-versions before considering model or dispatch changes. No additional batches to elicit differences. Record either
-a confirmed tie held under the follow-up rule, or a documented pipeline defect. Retain an invalidated run and
-verify its fix only under a pre-registered follow-up protocol. Any new promotion assessment after invalidation
-requires a separately approved, untouched design before outputs are viewed.
+Evaluate all three class and five category observed ceilings and both task and regression confidence criteria.
+Run 1 PASS qualifies. Any Run 1 FAIL ends promotion for this checkpoint. Only a Run 1 INCONCLUSIVE with every
+observed loss verified <= 0.010 and no FAIL permits one independent follow-up. If these ceilings cannot be
+verified, hold. Run 2 may independently qualify the checkpoint only by passing every criterion on its first
+pre-specified execution. Retain both reports and label which run qualified. Never pool evidence, choose the
+better run, tune cutoffs, or overturn a FAIL. A Run 2 FAIL or INCONCLUSIVE ends the attempt. No third assessment,
+including after a pipeline repair. If the independent reserve or credit authorization is unavailable, hold.
+
+An all-zero task or category is INCONCLUSIVE on either run and cannot qualify a candidate. A FAIL elsewhere
+still vetoes the whole candidate. Allow one read-only audit of joins, logs, checkpoint paths and config versions.
+Resolve as a confirmed tie or document an instrumentation defect; preserve invalidated outputs. Verification of
+a repair cannot create another qualifying attempt. Transport retries follow the frozen infrastructure rules.
+The stated confidence levels apply to each pre-specified assessment. Two opportunities to qualify do not
+supply a candidate-wide 95% guarantee: a union bound allows up to 10% task-bound error across two looks.
 
 ### Task improvement
 
-Average each sealed item's three strict-success scores for each checkpoint, then compare Trained minus Base
-on the same 240 cases. Require both observed gain >= +7.5 percentage points and a one-sided 95% paired
-cluster-bootstrap lower bound >= +7.5 points. Retain complete paired seed vectors and resample independent
-scenario clusters together. Freeze cluster allocation and resampling configuration before opening sealed outputs.
-For each of PERMITTED, BLOCKED and MATERIALLY_UNCERTAIN (80 cases x 3 seeds each), Base-minus-Trained
-observed loss > 0.010 automatically blocks promotion. Equality is allowed. Development promotion selects a
+Use the signed gain (Trained minus Base), reversing the regression loss sign. For each of 240 cases average
+the three paired binary strict-success differences at seeds 17, 43 and 101. Each class (PERMITTED, BLOCKED,
+MATERIALLY_UNCERTAIN) has 80 cases and mass 1/3. Each case therefore has mass 1/240. Keep raw pairs intact.
+Freeze family IDs, sizes and membership, including cross-class links, before outputs. Never split related
+variants or regroup after inspection. Freeze a sample design supporting independence between families.
+With a convenience-only roster the estimate describes the roster; it cannot certify generalization.
+
+**One-sided 95% weighted Hoeffding lower bound.** Condition on the frozen design. For family g let n_g be its
+total case count across classes, w_g = n_g/240, and X_g its mean item gain. The target is the design-weighted
+expected gain, sum(w_g E[X_g]). The observed gain G = sum(w_g X_g) is also the mean of the three class gains.
+Arbitrary dependence within a family and differing family means are allowed. Independent families contribute
+bounded terms in [-w_g,w_g]. Hoeffding's inequality gives the lower endpoint
+L = max(-1, G - sqrt(2 ln(20) sum(w_g²))). This is a closed form: no resamples, quantile interpolation,
+or inference RNG. Use natural logarithms, binary64 for L and unrounded comparisons. Compute observed vetoes
+and gain thresholds with integer paired-success totals. Require effective independent count
+N_eff = 240²/sum(n_g²) >= 60, compared by integer cross-multiplication. This design floor caps the confidence
+deduction at 31.61 points. Even 240 independent singletons deduct 15.80 points. A moderate real gain may
+therefore remain inconclusive. Freeze and report the per-class counts and N_eff for each assessment.
+
+Apply the task rules in order to complete, valid pairs. Missing or invalid evidence cannot produce a PASS.
+A confirmed class loss > 0.010 is FAIL (three net lost successes out of 240 class completions suffice).
+Otherwise all 240 item gains exactly zero is INCONCLUSIVE, including cancellations within each item's three
+seeds. Otherwise observed gain below 54 net successes out of 720 (+7.5 points) is FAIL. With observed
+gain >= +7.5 points and every class within its ceiling, PASS requires the independent design, N_eff >= 60
+and L >= +0.075. Otherwise return INCONCLUSIVE. Constant nonzero item differences use the same bound.
+Class or category vetoes take precedence in the combined verdict. A sealed task PASS also needs all five
+regression categories to PASS for promotion.
+
+**Synthetic validation.** From the repository root run `python competition/evaluation/validate_task_bound.py`.
+NumPy PCG64 seed 20261206, 50,000 independent trials per cell, three class offsets (-0.04, 0, +0.04).
+Within each cluster outcomes are shared: gains flip three seeds, harms flip one. A singleton design has
+80 independent cases per class. The unequal design has 40 cross-class triples and ten four-case families
+per class (70 independent families, N_eff = 68.571). The target is identical under both designs.
+
+| Design | True gain | Coverage | Monte Carlo SE | PASS | FAIL | INCONCLUSIVE |
+|---|---:|---:|---:|---:|---:|---:|
+| Singletons | 0.070 | 1.00000 | 0 | 0 | 0.59546 | 0.40454 |
+| Singletons | 0.075 | 1.00000 | 0 | 0 | 0.51946 | 0.48054 |
+| Singletons | 0.080 | 1.00000 | 0 | 0 | 0.43878 | 0.56122 |
+| Singletons | 0.400 | 0.99998 | 0.00002000 | 1.00000 | 0 | 0 |
+| Unequal | 0.070 | 1.00000 | 0 | 0 | 0.57352 | 0.42648 |
+| Unequal | 0.075 | 1.00000 | 0 | 0 | 0.52602 | 0.47398 |
+| Unequal | 0.080 | 1.00000 | 0 | 0 | 0.48544 | 0.51456 |
+| Unequal | 0.400 | 1.00000 | 0 | 0.67188 | 0.00002 | 0.32810 |
+
+Coverage counts L <= true gain; SE is sqrt(p(1-p)/50000). With zero misses the plug-in SE is zero and
+the exact one-sided 95% upper miss rate is 1 - 0.05^(1/50000), about 0.000060. These simulations check
+the implementation under the specified designs. Finite-sample coverage follows from the independent-family
+assumption and bounded scores. Development promotion selects a
 candidate only. Judges receive a plain-English verdict scoped to the tested population and checkpoints, followed
 by the statistical evidence, assumptions, per-class and per-category results, observed vetoes, independent
 follow-up disposition and all-zero overrides. The offline judge command runs 720 completions per checkpoint,
@@ -459,7 +508,7 @@ required evidence in a different order passes the same set comparison.
 | Cards 1–2. Observed task gain and one-sided 95% lower bound each >= +7.5 points | APPROVED by James |
 | Card 3. Maximum observed loss of 1.0 point independently in each dispatch class | APPROVED by James |
 | Card 4. Maximum observed loss of 1.0 point per general category, fixed-weight E(0.015) >= 100 in all five | APPROVED by James |
-| Cards 5–6. Pre-registered independent follow-up for INCONCLUSIVE, first-run promotion only and mandatory all-zero hold | APPROVED by James |
+| Cards 5–6. Pre-registered independent follow-up for INCONCLUSIVE, Option 1: one independent Run 2 may qualify only after an eligible Run 1 INCONCLUSIVE. No pooling, reversal of FAIL or third attempt. All-zero remains INCONCLUSIVE | APPROVED by James |
 | Card 7. Temperature 0.2, top-p 1.0, top-k disabled, seeds 17/43/101 | APPROVED by James |
 | Card 8. Judge reruns only 240 cases, with separate general verification and scoped verdict | APPROVED by James |
 | Card 9. Conditional general-suite authorization, hard $0 overage and bounded symmetric retries | APPROVED by James |
