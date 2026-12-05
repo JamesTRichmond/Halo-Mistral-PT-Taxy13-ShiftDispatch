@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 
 def validate(evidence):
@@ -31,7 +32,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("evidence")
     args = parser.parse_args()
-    evidence = json.loads(open(args.evidence, encoding="utf-8").read())
+    evidence = json.loads(Path(args.evidence).read_text())
     validate(evidence)
     sys.stdout.write("VLLM_SERVING_PARITY_VALID\n")
 
