@@ -1,0 +1,16 @@
+source_class: FEDERAL
+packet_id: FED-EPA-608-CERT
+issuer: United States Environmental Protection Agency
+jurisdiction: United States
+title: Section 608 Technician Certification
+url: https://www.epa.gov/section608/section-608-technician-certification
+retrieved_utc: 2026-12-05
+source_last_updated: 2026-11-16
+effective_scope: stationary refrigeration and air-conditioning
+review_status: HUMAN_REVIEW_REQUIRED
+
+Authoritative excerpt:
+EPA regulations under Clean Air Act Section 608 require certification for technicians who maintain, service, repair, or dispose of equipment that could release covered refrigerants. Certification requires an EPA-approved test administered by an EPA-approved certifying organization. Section 608 technician credentials do not expire.
+
+ShiftDispatch interpretation boundary:
+This packet establishes the federal certification requirement and non-expiration. It does not establish employer authorization, HR activation, EHS approval, scheduling feasibility, or parts availability.

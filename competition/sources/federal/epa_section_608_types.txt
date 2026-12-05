@@ -1,0 +1,16 @@
+source_class: FEDERAL
+packet_id: FED-EPA-608-TYPES
+issuer: United States Environmental Protection Agency
+jurisdiction: United States
+title: Section 608 Technician Certification Requirements
+url: https://www.epa.gov/section608/section-608-technician-certification-requirements
+retrieved_utc: 2026-12-05
+source_last_updated: 2026-11-16
+effective_scope: stationary refrigeration and air-conditioning
+review_status: HUMAN_REVIEW_REQUIRED
+
+Authoritative excerpt:
+EPA identifies Type I for small appliances, Type II for high- or very-high-pressure appliances except small appliances and MVACs, Type III for low-pressure appliances, and Universal for all equipment types. Apprentices may work without certification only while closely and continually supervised by a certified technician.
+
+ShiftDispatch interpretation boundary:
+A case must supply equipment type and work activity before this packet supports a scope decision. This packet does not create an employer authorization or approval.

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "packets": [
+    {
+      "packet_id": "FED-EPA-608-CERT",
+      "source_class": "FEDERAL",
+      "path": "federal/epa_section_608_certification.txt",
+      "sha256": "993510bd92269c16db1923b13b7bb322f75e721815926dc9db1e42078d6e8540",
+      "url": "https://www.epa.gov/section608/section-608-technician-certification",
+      "retrieved_utc": "2026-12-05",
+      "review_status": "HUMAN_REVIEW_REQUIRED"
+    },
+    {
+      "packet_id": "FED-EPA-608-TYPES",
+      "source_class": "FEDERAL",
+      "path": "federal/epa_section_608_types.txt",
+      "sha256": "2f4a1aa35556d00589d81da385b95a05f9aeda0d7205d1aae422cd20146311a2",
+      "url": "https://www.epa.gov/section608/section-608-technician-certification-requirements",
+      "retrieved_utc": "2026-12-05",
+      "review_status": "HUMAN_REVIEW_REQUIRED"
+    },
+    {
+      "packet_id": "EMP-REFRIG-AUTH-v0",
+      "source_class": "EMPLOYER_POLICY",
+      "path": "employer/fictional_refrigeration_authorization.txt",
+      "sha256": "d0ff3313be43022de0084dd91277d87e9929986c61bca89b2e2f0649cbed9024",
+      "url": null,
+      "retrieved_utc": null,
+      "review_status": "FICTIONAL_DRAFT_NOT_ACCEPTED"
+    }
+  ]
+}

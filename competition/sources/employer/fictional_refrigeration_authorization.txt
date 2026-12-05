@@ -1,0 +1,13 @@
+source_class: EMPLOYER_POLICY
+packet_id: EMP-REFRIG-AUTH-v0
+issuer: FICTIONAL — ShiftDispatch evaluation employer
+jurisdiction: fictional evaluation organization
+title: Refrigeration-service authorization and activation
+effective_date: UNSET_DRAFT
+review_status: FICTIONAL_DRAFT_NOT_ACCEPTED
+
+Policy draft:
+A technician's employer refrigeration-service authorization is active only when the supplied case includes a current authorization record, HR verification, and recorded EHS approval. Renewal training alone does not activate the authorization.
+
+Boundary:
+This is fictional evaluation material. It is not federal, state, local, industry, manufacturer, or OSHA authority. It cannot be cited as law or generalized beyond a case that supplies it.
