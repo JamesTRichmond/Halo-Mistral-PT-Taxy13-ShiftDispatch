@@ -23,13 +23,17 @@ SCENARIOS = {
 }
 
 
-def wilson_interval(successes: int, trials: int, *, confidence: float) -> tuple[float, float]:
+def wilson_interval(
+    successes: int, trials: int, *, confidence: float
+) -> tuple[float, float]:
     """Return a two-sided Wilson score interval for a Monte Carlo proportion."""
     z = NormalDist().inv_cdf(0.5 + confidence / 2)
     p = successes / trials
     denominator = 1 + z * z / trials
     center = (p + z * z / (2 * trials)) / denominator
-    half_width = z * np.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / denominator
+    half_width = (
+        z * np.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / denominator
+    )
     return max(0.0, center - half_width), min(1.0, center + half_width)
 
 
@@ -48,10 +52,16 @@ def run(args: argparse.Namespace) -> dict:
     rows: list[dict] = []
     for n in SAMPLE_SIZES:
         zero_upper = bootstrap_upper_from_counts(
-            np.array([0, n, 0]), draws=args.bootstrap_draws, quantile=args.quantile, rng=rng
+            np.array([0, n, 0]),
+            draws=args.bootstrap_draws,
+            quantile=args.quantile,
+            rng=rng,
         )
         one_harm_upper = bootstrap_upper_from_counts(
-            np.array([0, n - 1, 1]), draws=args.bootstrap_draws, quantile=args.quantile, rng=rng
+            np.array([0, n - 1, 1]),
+            draws=args.bootstrap_draws,
+            quantile=args.quantile,
+            rng=rng,
         )
         for name, (p_gain, p_harm) in SCENARIOS.items():
             truth = p_harm - p_gain
@@ -71,7 +81,9 @@ def run(args: argparse.Namespace) -> dict:
                     "scenario": name,
                     "true_net_loss": truth,
                     "coverage": covered / args.trials,
-                    "coverage_wilson_99": wilson_interval(covered, args.trials, confidence=0.99),
+                    "coverage_wilson_99": wilson_interval(
+                        covered, args.trials, confidence=0.99
+                    ),
                     "acceptance_rate": accepted / args.trials,
                     "zero_difference_upper": zero_upper,
                     "one_harm_upper": one_harm_upper,
