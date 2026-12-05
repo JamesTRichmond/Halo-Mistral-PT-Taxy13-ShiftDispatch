@@ -50,7 +50,9 @@ def test_duplicate_semantic_entry_fails(fixtures):
 
 def test_duplicate_json_key_fails(fixtures):
     fixture = fixtures["permitted_reassignment"]
-    raw = fixture["response"].replace('"schema_version": 1,', '"schema_version": 1, "schema_version": 1,', 1)
+    raw = fixture["response"].replace(
+        '"schema_version": 1,', '"schema_version": 1, "schema_version": 1,', 1
+    )
     assert score_response(raw, fixture["case"])["stage"] == "JSON"
 
 

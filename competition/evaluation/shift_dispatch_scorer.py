@@ -68,7 +68,10 @@ def _catalog_errors(output, case):
     for action in output["actions"]:
         if action["job_id"] not in catalogs["job_ids"]:
             errors.append("unknown job ID")
-        if action["technician_id"] is not None and action["technician_id"] not in catalogs["technician_ids"]:
+        if (
+            action["technician_id"] is not None
+            and action["technician_id"] not in catalogs["technician_ids"]
+        ):
             errors.append("unknown technician ID")
         if not set(action["evidence_ids"]) <= set(catalogs["evidence_ids"]):
             errors.append("unknown action evidence ID")
@@ -95,11 +98,14 @@ def _catalog_errors(output, case):
 def _matches_plan(output, plan):
     return (
         output["decision"] == plan["decision"]
-        and _as_set(output["actions"], _action_key) == _as_set(plan["actions"], _action_key)
-        and _as_set(output["blockers"], _finding_key) == _as_set(plan["blockers"], _finding_key)
+        and _as_set(output["actions"], _action_key)
+        == _as_set(plan["actions"], _action_key)
+        and _as_set(output["blockers"], _finding_key)
+        == _as_set(plan["blockers"], _finding_key)
         and _as_set(output["required_approvals"], _approval_key)
         == _as_set(plan["required_approvals"], _approval_key)
-        and _as_set(output["missing_facts"], _fact_key) == _as_set(plan["missing_facts"], _fact_key)
+        and _as_set(output["missing_facts"], _fact_key)
+        == _as_set(plan["missing_facts"], _fact_key)
     )
 
 
@@ -132,5 +138,9 @@ def score_response(raw_response, case):
     except ValueError as error:
         return {"success": False, "stage": "SEMANTIC", "errors": [str(error)]}
     if not matched:
-        return {"success": False, "stage": "SEMANTIC", "errors": ["no accepted plan matched"]}
+        return {
+            "success": False,
+            "stage": "SEMANTIC",
+            "errors": ["no accepted plan matched"],
+        }
     return {"success": True, "stage": "STRICT_SUCCESS", "errors": []}
