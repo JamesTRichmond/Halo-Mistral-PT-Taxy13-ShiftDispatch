@@ -7,9 +7,9 @@ been implemented, and no training or credit-consuming evaluation has run.
 
 | State | Decision |
 |---|---|
-| Approved by James | Track `ft-mistral`; model `mistralai/Ministral-3-8B-Instruct-2512-BF16`; recommendation-only ShiftDispatch scope; strict case success; a maximum 1.5 percentage-point regression loss in every category; Morgan's renewal needs both HR verification and recorded EHS approval; cash overage is $0 |
-| Proposed here | Output schema and scorer contract; 60 task-development and 240 sealed task cases; general-regression collections and sizes; three inference seeds; fixed-weight cluster bound; task-improvement threshold; training-stage sizes; resource estimates; four-lane implementation contract |
-| Unresolved | Exact Hub model revision; dataset and scorer revisions; James's approval of the replacement cluster bound and thresholds; verified provider balances, rates, expiry and hard billing controls; available GPU types; LoRA serving path; final training method; final public branch and artifact addresses |
+| Approved by James | Track `ft-mistral`, model `mistralai/Ministral-3-8B-Instruct-2512-BF16`, recommendation-only scope, strict case success, HR verification and recorded EHS approval for Morgan, $0 cash overage and Cards 1–9 below |
+| Proposed here | Output schema and scorer contract, 60 development cases, training-stage sizes, resource estimates and four-lane implementation contract |
+| Pending execution evidence | Hub, dataset and scorer revisions, verified provider balances, rates, expiry and hard billing controls, GPU availability, serving path, final training method and public artifacts |
 
 The approved strict-success definition and regression ceiling do not depend on the unresolved choices. A proposal
 becomes fixed only after James closes Gate 1 or a later gate that names it.
@@ -116,7 +116,14 @@ report each check, decision class and constraint family, but partial credit does
 
 The scorer records the raw response before parsing. A generation timeout is a model failure only after the same
 deadline has passed for prevalidated control requests and the endpoint health check remains good. An infrastructure
-timeout is not converted into model score zero.
+timeout is not converted into model score zero. For the 3,968-item suite, permit one identical transport retry per verified infrastructure
+failure, at most ten retry attempts per checkpoint across the suite, with identical deadlines and eligibility for
+Base and Trained. Retry only the original payload, seed and request ID. Record every failure, cause, timestamp,
+health evidence, model, item, seed, attempt and disposition. Stop both sides on exhaustion, repeated outage or
+expiry cutoff; incomplete evidence cannot certify promotion. Reserve both retry budgets before launch. James may
+authorize this suite only after provider evidence confirms complete credit coverage, expiry time ahead of the
+December 13 credit expiration, a provider-enforced $0 cash fallback and enough time for both arms and retries.
+Use the earlier verified provider cutoff if applicable. Stop if expiry or overage protection cannot be verified.
 
 `explanation` is retained for a blinded human consistency review. Reviewers label contradiction, unsupported legal
 claim and clarity. The deterministic scorer does not interpret this unrestricted prose. Those labels are a separate
@@ -208,7 +215,7 @@ of every reference solution. An incompatible reference task blocks the manifest 
 
 ## Reproducibility and contamination
 
-Inference seeds are 17, 43 and 101 with proposed temperature 0.2, top-p 1.0 and top-k disabled. Repeated seeds measure
+Inference seeds are 17, 43 and 101 with approved temperature 0.2, top-p 1.0 and top-k disabled. Repeated seeds measure
 decoding variation; they are not independent task cases. Temperature zero would not remove model, kernel, serving or
 sampling uncertainty and is not described that way. Freeze engine-specific sampling semantics and per-request seed
 derivation before baseline collection.
@@ -237,10 +244,9 @@ The category estimate is the predeclared weighted mean of `d_i`. SQuAD assigns h
 answerability stratum. Extraction assigns one tenth to each format. Other categories weight items equally. Seeds are
 averaged before inference and remain attached to their item.
 
-The approved observed rule is unchanged: a category fails when its estimate exceeds 0.015. Gains in another category
-cannot offset it.
+The hard observed-loss veto is 0.010 in each category. The population certification margin is 0.015.
 
-### Proposed paired regression bound
+### Approved paired regression bound
 
 Freeze the item roster, strata, weights and dependence groups before seeing outputs. Each item contributes its
 three-seed mean difference. Give each item equal weight inside its stratum and retain the category stratum masses
@@ -264,11 +270,14 @@ Five one-sided 99% upper bounds give at least 95% simultaneous coverage by union
 assumptions. The population is limited to the predeclared sampling design. A curated fixed suite alone supplies
 descriptive outcomes.
 
-FAIL if the observed loss exceeds 0.015, as James specified. This observed-score veto has no confidence interpretation.
-Otherwise PASS if the design is valid and E(0.015) >= 100. All other results are INCONCLUSIVE. Require five PASS
-results. With b gain-only items and c harm-only items in binary concordant-seed examples, b>0,c=0 increases evidence
-over all-zero at the same weights. With b=c=0 the bound remains positive: for n equally weighted independent items
-the evidence at the margin is (1+0.90*0.015/0.985)^n. About 339 units suffice. Unequal cluster weights can leave the
+Apply the rules in order to the unrounded weighted observations. Any category above 0.010 is FAIL and vetoes
+promotion. In each remaining category, if every paired item mean difference is zero, return INCONCLUSIVE,
+including when E(0.015) reaches 100. Offsetting nonzero differences do not trigger this override. Otherwise a
+category passes only with a valid independent-cluster design and E(0.015) >= 100. Every other result is
+INCONCLUSIVE. Overall FAIL takes precedence, five category passes give PASS, and any other combination is
+INCONCLUSIVE. The observed veto is descriptive. It does not certify a 1.0-point population margin.
+With b gain-only and c harm-only items, b>0,c=0 increases evidence relative to all-zero at equal weights.
+With b=c=0 and equal cluster weights the evidence is (1+0.90*0.015/0.985)^n and the override still applies. Unequal weights can leave the
 same item count inconclusive. A rare harmful change sharply reduces evidence. Fractional and mixed seed outcomes
 use the actual signed means. Keep the any-seed harmful count and 99% one-sided Clopper-Pearson upper endpoint
 as a secondary binomial diagnostic for independent exchangeable item indicators. Label that endpoint descriptive
@@ -284,24 +293,48 @@ Alternatives on the same weighted cluster means and five-category allocation:
   zero width. Its nominal 99% category bounds had sparse-boundary coverage 94.6%, 96.1% and 98.5% at 427, 541
   and 1,000 items. Retain validate_statistics.py with its original defaults. This method cannot certify the gate.
 
-Run validate_cluster_bound.py in the evaluation directory. Each row gives n, distribution, grouped flag, coverage,
-Monte Carlo SE, PASS and FAIL fractions. NumPy PCG64 seed 20261205, 50,000 trials per cell, 42 cells. Equal
-singletons and two half-weight strata with perfectly dependent pairs cover sparse harm, gain-only, zero, boundary,
-near-boundary, improvement and clearly excessive loss. Fractional outcomes correspond to one discordant seed of
-three. Coverage ranged from 0.99842 to 1, maximum estimated SE 0.00018. Zero observed misses in 50,000 trials
-have a one-sided 99% binomial upper miss-rate bound of 0.000093. At n=427, grouped clearly improving cases passed
-83.92%, clearly failing cases failed 97.788%, and all-zero grouped cases remained inconclusive. These are design
-stress tests. Independence and correct weights supply the proof. If the cluster inventory makes certification
-unaffordable, James may accept an explicitly descriptive suite claim or approve additional independent clusters
-before evaluation under a new frozen design.
+Run `python competition/evaluation/validate_cluster_bound.py` from the repository root. Columns give item
+count, scenario, grouped flag, coverage at truth, its Monte Carlo SE, PASS, FAIL and INCONCLUSIVE fractions.
+Using NumPy 2.3.5, PCG64 seed 20261205 and 50,000 trials per cell, all 42 cells ran. Sizes were 427, 541
+and 1,000 with singletons or two half-weight strata including perfectly dependent pairs. Minimum coverage
+was 0.99842 and maximum estimated SE was 0.00017762. All six zero cells returned 0% PASS, 0% FAIL and
+100% INCONCLUSIVE. At 427 grouped items the improving scenario gave 83.920% PASS, 0% FAIL and 16.080%
+INCONCLUSIVE. At the boundary these fractions were 0.038%, 67.156% and 32.806%. In the clearly failing
+scenario they were 0%, 99.288% and 0.712%. The diagnostic also covers gain-only, near-boundary and fractional
+three-seed differences. Coverage measures the unmodified bound. Gate outcomes additionally enforce the observed
+veto and all-zero override. The simulations test these designs. The guarantee depends on the independence and
+weight assumptions above.
+
+### Independent assessment and all-zero triage
+
+For an INCONCLUSIVE outcome within all observed ceilings, hold promotion and require a second independent
+assessment before release. Before opening either assessment, register the first decision run and the follow-up
+trigger, disjoint sealed scenario clusters, dataset slices, seed set, model and harness revisions, metric formula,
+weights, deadlines and cutoffs. Retain both assessments separately. Reusing prompts with new seeds cannot supply
+independent clusters. Only the first pre-specified run may establish promotion: all observed ceilings and confidence
+criteria must hold there. A second assessment documents uncertainty and cannot upgrade a valid first-run hold or FAIL.
+No pooling, threshold tuning, cherry-picking, or post-hoc reruns. Without independent evidence or affordable
+preauthorized capacity the release stays held.
+
+For an all-zero category allow one read-only audit of retained harness joins, logs, checkpoint paths and config
+versions before considering model or dispatch changes. No additional batches to elicit differences. Record either
+a confirmed tie held under the follow-up rule, or a documented pipeline defect. Retain an invalidated run and
+verify its fix only under a pre-registered follow-up protocol. Any new promotion assessment after invalidation
+requires a separately approved, untouched design before outputs are viewed.
 
 ### Task improvement
 
-Task improvement is separate from regression preservation. The proposed final task rule compares strict success on
-the same 240 items after averaging each item's three seeds. A candidate passes when its improvement over base is at
-least 5.0 percentage points, the one-sided 95% paired cluster-bootstrap lower bound is above zero, and no decision
-class loses more than 1.5 observed points. This threshold is proposed and requires James's approval. Development-set
-promotion rules do not replace the sealed final comparison.
+Average each sealed item's three strict-success scores for each checkpoint, then compare Trained minus Base
+on the same 240 cases. Require both observed gain >= +7.5 percentage points and a one-sided 95% paired
+cluster-bootstrap lower bound >= +7.5 points. Retain complete paired seed vectors and resample independent
+scenario clusters together. Freeze cluster allocation and resampling configuration before opening sealed outputs.
+For each of PERMITTED, BLOCKED and MATERIALLY_UNCERTAIN (80 cases x 3 seeds each), Base-minus-Trained
+observed loss > 0.010 automatically blocks promotion. Equality is allowed. Development promotion selects a
+candidate only. Judges receive a plain-English verdict scoped to the tested population and checkpoints, followed
+by the statistical evidence, assumptions, per-class and per-category results, observed vetoes, independent
+follow-up disposition and all-zero overrides. The offline judge command runs 720 completions per checkpoint,
+1,440 for both. The 3,968-item regression verification artifact stays separate (23,808 additional completions,
+25,248 combined).
 
 ## Model and environment feasibility
 
@@ -344,11 +377,11 @@ provider inventory proves another supported type. Credit cost is unknown until r
 
 | Stage | Halo evidence and maturity | Proposed data | Prerequisites and verifier | Hardware, export and estimate | Promotion rule | Risk and fallback |
 |---|---|---|---|---|---|---|
-| SFT LoRA | SFT is supported; `examples/sft/ministral3/ministral3-14b-ultrachat-lora.yaml` proves the language-only target on 14B, while the 8B release recipe is full tuning. One 8B LoRA smoke is still required | 4,000 to 8,000 accepted conversations, balanced by class and family; 60 task-development cases remain excluded | Frozen schema, deterministic scorer fixtures and leakage filter | Proposed 1 x H200, 4 to 12 GPU-hours; adapter first, merged fallback; API use 5M to 20M generated tokens if synthetic drafting is approved; credit cost unknown | Against base on 60 development cases: at least +5 points overall, no class down more than 1.5 points, general probes within ceiling | Composite memory, target mismatch, overfit; reduce length or rank, then use multi-GPU FSDP2; SFT remains an independent candidate |
+| SFT LoRA | SFT is supported; `examples/sft/ministral3/ministral3-14b-ultrachat-lora.yaml` proves the language-only target on 14B, while the 8B release recipe is full tuning. One 8B LoRA smoke is still required | 4,000 to 8,000 accepted conversations, balanced by class and family; 60 task-development cases remain excluded | Frozen schema, deterministic scorer fixtures and leakage filter | Proposed 1 x H200, 4 to 12 GPU-hours; adapter first, merged fallback; API use 5M to 20M generated tokens if synthetic drafting is approved; credit cost unknown | Against base on 60 development cases: observed gain >= +7.5 points, no class loss > 1.0 point and general probes within ceiling; dev screening only. Sealed promotion additionally requires the 95% lower bound >= +7.5 points | Composite memory, target mismatch, overfit; reduce length or rank, then use multi-GPU FSDP2; SFT remains an independent candidate |
 | DPO | Supported by `examples/preference/ministral3/dpo-ministral3-8b-tulu3-prefmix.yaml`; documented 20-step 8 x H200 full-tune smoke, not a ShiftDispatch LoRA result | 2,000 to 4,000 prompt/chosen/rejected rows from frozen SFT failures | SFT candidate, pair-quality audit, no equal or empty replies, deterministic chosen-better verifier | Proposed 2 to 8 x H200, 12 to 48 GPU-hours; adapter or merged path must be re-smoked; API use 4M to 16M tokens; cost unknown | At least +2 points over SFT overall, no class or regression category worsens beyond its gate | Reference-model memory and noisy pairs; fall back to SMPO or retain SFT |
 | SMPO | Supported by `examples/preference/ministral3/smpo-ministral3-8b-tulu3-prefmix.yaml`; documented 20-step 8 x H200 full-tune smoke | Same pair schema and range as DPO; run as a separate single-variable candidate | Same pair audit; margin settings fixed before pilot | Proposed 1 to 8 x H200, 8 to 32 GPU-hours; same export checks; API use shared with pair generation; cost unknown | Same +2-point rule versus SFT, then head-to-head with DPO on identical development prompts | Margin sensitivity; one pilot only before choosing DPO or SMPO; retain SFT if neither earns promotion |
 | Rejection sampling | `scripts/inference/reward_model/rejection_sample.py --output_format offline_grpo` produces offline groups; generation is a data stage, not a trainer | 1,000 to 2,000 prompts, 4 to 8 completions each, with raw verifier scores retained | Frozen reward, scorer and leakage contract; reward must separate accepted and rejected completions on fixtures | Proposed 1 x H200, 4 to 16 GPU-hours or 8M to 40M API output tokens; no paid run before hard billing controls; cost unknown | At least 20% non-tied groups and verifier precision at least 0.98 on a blinded 200-output audit | Tied or exploitable rewards; stop and use preference pairs rather than fabricate advantage |
-| Offline GRPO | Supported by `examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-gsm8k.yaml`; family release test with chunked scorer is missing | Rejection-sampling rows: `prompt`, 4 to 8 `completions`, aligned finite `rewards`; 1,000 to 2,000 groups | Successful rejection-sampling audit, chunked-scorer smoke, nonzero advantages and reloadable checkpoint | Proposed 8 x H200, 16 to 64 GPU-hours; gathered or adapter path contingent on smoke; no generation API during training; cost unknown | At least +2 points over the best preceding candidate, no class loss over 1.5 points, all regression categories pass | Untested family path, tied rewards and cost; stop after two same-root failures and retain SFT or preference winner |
+| Offline GRPO | Supported by `examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-gsm8k.yaml`; family release test with chunked scorer is missing | Rejection-sampling rows: `prompt`, 4 to 8 `completions`, aligned finite `rewards`; 1,000 to 2,000 groups | Successful rejection-sampling audit, chunked-scorer smoke, nonzero advantages and reloadable checkpoint | Proposed 8 x H200, 16 to 64 GPU-hours; gathered or adapter path contingent on smoke; no generation API during training; cost unknown | At least +2 points over the best preceding candidate, no class loss over 1.0 point, all regression categories pass | Untested family path, tied rewards and cost; stop after two same-root failures and retain SFT or preference winner |
 
 Every training method starts with a 3 to 5 optimizer-step smoke on the cheapest hardware that can validate loading,
 gradient flow, checkpoint save, reload and inference. SFT, DPO and SMPO reuse one fixed diagnostic batch and must end
@@ -408,24 +441,30 @@ review. The deadline used by this project is the organizer's supplied extension:
 
 ## Gates and next review
 
-Gate 1 closes only after Governor reviews this exact revision and James approves the remaining statistical and task
-threshold choices. Gate 1b then implements small fixtures, scorers, manifests, cost controls and smoke tests. Production
-generation and full training remain blocked until their dependencies pass.
+Gate 1 remains open pending Governor's final readiness confirmation, Deputy reconciliation and James's formal
+close. Gate 1b implements fixtures, scorers, manifests, cost controls and smokes only after closure.
 
-Before closing Gate 1, James's Mistakes & Deltas check-in must state what was wrong in the first specification, what
-changed in the scoring or statistical contract, and why the final design prevents the same error. The next stage does
-not unlock on approval without that causal account.
+James completed the Mistakes & Deltas check-in. The original bootstrap achieved 94.6% coverage against a
+99% target in the 427-item sparse-boundary diagnostic. Rare harms were underrepresented in empirical tails,
+risking false certification. Independent clusters prevent shared failures among related items from counting
+as independent evidence. In Morgan's case, clean JSON and valid renewal paperwork still fail strict success
+for reassignment if either HR verification or EHS activation is missing. With both recorded, a reassignment
+passes when the other gold requirements and citations are satisfied. A justified hold with the complete
+required evidence in a different order passes the same set comparison.
 
 ## Decisions and dependencies for Governor review
 
 | Decision | State and source |
 |---|---|
-| Strict case success and observed loss ceiling of 1.5 points in each category | APPROVED by James |
-| Five-point task gain and the companion task criteria above | PROPOSED by Engineer for James |
-| Fixed-weight bound, all-zero inversion and five-category confidence allocation | PROPOSED by Engineer for James |
-| Temperature 0.2, seeds 17/43/101, original sample sizes | PROPOSED, retained from PR #2 |
-| Judge scores 240 task cases per seed per model; 3,968 general items form separate evidence | PROPOSED, Governor scope for James's design signoff |
-| Gate 1 closure | BLOCKED pending Governor review, Deputy reconciliation and James's decisions and causal check-in |
+| Cards 1–2. Observed task gain and one-sided 95% lower bound each >= +7.5 points | APPROVED by James |
+| Card 3. Maximum observed loss of 1.0 point independently in each dispatch class | APPROVED by James |
+| Card 4. Maximum observed loss of 1.0 point per general category, fixed-weight E(0.015) >= 100 in all five | APPROVED by James |
+| Cards 5–6. Pre-registered independent follow-up for INCONCLUSIVE, first-run promotion only and mandatory all-zero hold | APPROVED by James |
+| Card 7. Temperature 0.2, top-p 1.0, top-k disabled, seeds 17/43/101 | APPROVED by James |
+| Card 8. Judge reruns only 240 cases, with separate general verification and scoped verdict | APPROVED by James |
+| Card 9. Conditional general-suite authorization, hard $0 overage and bounded symmetric retries | APPROVED by James |
+| Cards 10–11. Causal check-in on coverage and scoring | COMPLETED by James |
+| Gate 1 closure | PENDING Governor final readiness confirmation and James's formal close |
 
 Gold authors derive the action sets from job scope, applicable dated rules, travel, parts and appointment evidence.
 A renewal certificate establishes training only. Known pending HR or EHS activation blocks assignment. An unknown
@@ -449,7 +488,7 @@ tokenization on every path and compare both bytes and token IDs under two mocked
 
 | Gate and deadline | Owner, first action, evidence and dependency |
 |---|---|
-| Gate 1 before implementation | James selects the proposed rules above after Governor review and Deputy reconciliation. Freeze class definitions, cluster assumptions, verifier and leakage contract. |
+| Gate 1 before implementation | Governor confirms readiness on the exact revision, Deputy reconciles findings and James formally closes. Freeze class definitions, cluster assumptions, verifier and leakage contract. |
 | Lane 1 immediately after closure | Engineer owns evaluation contracts, schema, statistics and scorer in competition/evaluation and task entry points. Build only hand-authored scorer fixtures first. Pin Hub, tokenizer and template revisions before rendering any model probe. Deliver fixture verdicts to Governor. |
 | Lane 2 after closure | Engineer on task/gate1b-data owns data-generation/shiftdispatch. Draft dev-only scenario skeletons. Production waits for accepted source packets, executable verifier and leakage checks. Vibe needs James's scoped authorization. |
 | Lane 3 after closure | Engineer on the sources branch owns competition/sources. Index issuer snapshots and separately label fictional employer records. Deliver reviewed hashes before any derived scenario enters production. |
