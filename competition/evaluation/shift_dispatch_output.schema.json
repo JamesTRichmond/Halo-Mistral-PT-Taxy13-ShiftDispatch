@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/shiftdispatch/shift_dispatch_output.schema.json",
+  "title": "ShiftDispatch model output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "decision",
+    "execution_status",
+    "actions",
+    "blockers",
+    "required_approvals",
+    "missing_facts",
+    "explanation"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "case_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "decision": {
+      "enum": ["PERMITTED", "BLOCKED", "MATERIALLY_UNCERTAIN"]
+    },
+    "execution_status": {"const": "NOT_EXECUTED"},
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "allOf": [
+          {"if": {"properties": {"action_id": {"const": "REASSIGN_JOB"}}},
+           "then": {"properties": {"technician_id": {"type": "string"}, "proposed_start": {"type": "null"}}}},
+          {"if": {"properties": {"action_id": {"const": "RESCHEDULE_JOB"}}},
+           "then": {"properties": {"technician_id": {"type": "null"}, "proposed_start": {"type": "string", "format": "date-time"}}}},
+          {"if": {"properties": {"action_id": {"enum": ["HOLD_JOB", "NO_CHANGE"]}}},
+           "then": {"properties": {"technician_id": {"type": "null"}, "proposed_start": {"type": "null"}}}}
+        ],
+        "required": [
+          "action_id",
+          "job_id",
+          "technician_id",
+          "proposed_start",
+          "evidence_ids"
+        ],
+        "properties": {
+          "action_id": {
+            "enum": ["REASSIGN_JOB", "RESCHEDULE_JOB", "HOLD_JOB", "NO_CHANGE"]
+          },
+          "job_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "technician_id": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "proposed_start": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1, "maxLength": 128}
+          }
+        }
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {"$ref": "#/$defs/constraint_finding"}
+    },
+    "required_approvals": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["approval_id", "subject_id", "evidence_ids"],
+        "properties": {
+          "approval_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "subject_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "evidence_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1, "maxLength": 128}
+          }
+        }
+      }
+    },
+    "missing_facts": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fact_id", "constraint_family", "evidence_ids"],
+        "properties": {
+          "fact_id": {"type": "string", "minLength": 1, "maxLength": 128},
+          "constraint_family": {"$ref": "#/$defs/constraint_family"},
+          "evidence_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1, "maxLength": 128}
+          }
+        }
+      }
+    },
+    "explanation": {"type": "string", "minLength": 1, "maxLength": 2000}
+  },
+  "$defs": {
+    "constraint_family": {
+      "enum": [
+        "AUTHORIZATION",
+        "EQUIPMENT_SCOPE",
+        "APPROVAL",
+        "TRAVEL_TIME",
+        "APPOINTMENT_WINDOW",
+        "PARTS_AVAILABILITY",
+        "SUPERSEDED_EVIDENCE"
+      ]
+    },
+    "constraint_finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["constraint_family", "subject_id", "evidence_ids"],
+      "properties": {
+        "constraint_family": {"$ref": "#/$defs/constraint_family"},
+        "subject_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "maxLength": 128}
+        }
+      }
+    }
+  }
+}
