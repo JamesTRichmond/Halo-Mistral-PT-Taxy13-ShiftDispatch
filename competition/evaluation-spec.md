@@ -168,15 +168,22 @@ is frozen.
 The planned judge-facing command scores one model on the 240-case manifest:
 
 ```bash
-python <planned-task-evaluator> \
-  --model <model-or-endpoint> \
+python -m competition.evaluation.evaluate_shift_dispatch \
+  --model <prefetched-full-checkpoint-directory> \
   --manifest competition/evaluation/manifests/shiftdispatch-final-v1.json \
   --seeds 17 43 101 \
   --output-dir <outside-repository-directory>
 ```
 
-This command does not exist yet. Gate 1b must implement it and prove that a clean checkout can invoke it without a
-token for public final artifacts. One invocation produces 240 x 3 = 720 completions. Running it once for the base and
+The offline evaluator requires a pre-existing full local checkpoint directory. If the candidate uses LoRA, export a
+merged checkpoint for this backend. A version-1 JSON manifest declares `split`, `tokenizer_path` (relative to the
+manifest or absolute), `max_new_tokens`, and `cases`. Each row carries the model-visible `prompt` and scorer-only
+`case`, `decision_class` and `variant_group_id`. The evaluator supplies the pinned system message and output
+schema. Freeze the manifest, tokenizer and output cap before collecting model outputs. The output directory is new
+and outside the checkout. It holds the run receipt, separate raw-response and score JSONL ledgers joined by case
+ID and seed, and a summary emitted on completion.
+The generation loop and output contract can be tested without weights. Clean-checkout end-to-end execution on
+the pinned checkpoint remains a Gate 1b prerequisite. One invocation produces 240 x 3 = 720 completions. Running it once for the base and
 once for the trained model produces 240 x 3 x 2 = 1,440 completions. The command does not run the general-regression
 suite.
 
