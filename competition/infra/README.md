@@ -6,8 +6,29 @@ Paid work stays blocked until every provider used by a named run has a verified 
 
 ## MBPP acceptance
 
-Run the probe inside the exact image and launcher that will execute MBPP. The evidence must show: network connection denied; writes outside the task directory denied; environment secrets absent; CPU, memory, file-size, open-file, process and wall-time limits enforced; descendants killed on timeout; a clean working directory per item; Base and Trained receive the same image digest and limits. The current status is PENDING_EXECUTION.
+Run the probe inside the exact image and launcher that will execute MBPP. Verify the specified one CPU, 1 GiB RAM,
+32 PIDs, 64 MiB writable scratch and 10-second wall deadline with boundary probes. Record mount isolation under
+`mount_isolation` using `host_mounts_absent`, `root_read_only` and `scratch_isolated_per_task`.
+Record the sanitized manifest hash and the actual tested/passed counts in `reference_solutions_passed`.
+All 427 references must pass inside that sandbox. Preserve the existing network, secrets, resource, cleanup and
+symmetry evidence. The current status is PENDING_EXECUTION.
 
 ## vLLM serving parity acceptance
 
-Prefetch the pinned full composite and tokenizer. Render the same fixed prompts with `current_date: 2026-12-04`. Compare adapter serving with the selected merged-weight export using identical engine revision, dtype, sampling and seeds. Record prompt byte hashes, token IDs, output token IDs, finish reasons, log-prob availability, checkpoint hashes and engine logs. Exact token equality is required at temperature zero for the parity smoke; the approved evaluation sampling remains temperature 0.2. The current status is PENDING_GPU_EXECUTION.
+Prefetch the pinned full composite and tokenizer. Capture UTF-8 prompt SHA-256 and input token IDs for the same
+fixture under two distinct host dates with the explicit system message set to `current_date: 2026-12-04`.
+Record the full module-name inventory to verify the regex selects all 238 language projections and zero
+Pixtral modules, then capture this again from the loaded model before training.
+
+Use `python -m competition.infra.check_ministral_snapshot --snapshot PATH --system-message competition/evaluation/system_message.txt`
+with the local pinned Hub files to exercise the template under two simulated clock dates and check the saved
+weight index. The no-system-message control must change with the clock. These results do not establish token
+parity on separate hosts or verify the module names of a running model.
+
+Freeze and hash a logit comparison protocol before serving. Include the fixture, local post-adapter checkpoint,
+dtype, next-token position, ordered vocabulary IDs and absolute tolerance. Record raw logits for the same
+position and IDs on local inference, adapter serving and merged serving. Top-k log-probabilities cannot substitute
+for these logits. Compare complete parsed ShiftDispatch fixture actions against gold. Retain prompt hashes, input
+and output token IDs, finish reasons, checkpoint hashes and engine logs. The parity smoke uses temperature zero.
+The Base-only dev probe requires the accepted 60-case dev manifest and uses the frozen temperature 0.2 and three
+seeds (180 completions). Both GPU probes await James's run authorization. The current status is PENDING_GPU_EXECUTION.
