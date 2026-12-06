@@ -6,8 +6,7 @@ import json
 import re
 import sys
 import unicodedata
-from collections import defaultdict
-from itertools import combinations
+from collections import Counter, defaultdict
 from pathlib import Path
 
 FIELDS = ("prompt", "answer", "reference_code")
@@ -32,8 +31,6 @@ def normalize(value):
 def fingerprint(value):
     """Return the normalized hash and unique token five-grams."""
     normalized = normalize(value)
-    if not normalized:
-        raise ValueError("comparison field has no normalized content")
     text = (
         normalized
         if isinstance(normalized, str)
@@ -43,6 +40,41 @@ def fingerprint(value):
     return hashlib.sha256(text.encode("utf-8")).hexdigest(), {
         tuple(tokens[index : index + 5]) for index in range(len(tokens) - 4)
     }
+
+
+def _cross_split_matches(items):
+    # Similarity >= 4/5 requires at least ceil(4 * len / 5) shared grams in each set.
+    # Under one global order, the earliest shared gram must appear in both prefixes.
+    frequencies = Counter(gram for item in items for gram in item[4])
+    hashes = defaultdict(lambda: defaultdict(list))
+    postings = defaultdict(lambda: defaultdict(list))
+    flags = []
+    for right_index, (split, item_id, field, digest, grams) in enumerate(items):
+        exact = {index for other, indices in hashes[digest].items() if other != split for index in indices}
+        candidates = set()
+        prefix_size = len(grams) - (4 * len(grams) + 4) // 5 + 1
+        prefix = sorted(grams, key=lambda gram: (frequencies[gram], gram))[:prefix_size]
+        for gram in prefix:
+            for other, indices in postings[gram].items():
+                if other != split:
+                    candidates.update(indices)
+        for left_index in sorted(exact | candidates):
+            _, left_id, left_field, _, left_grams = items[left_index]
+            details = {"left": [left_id, left_field], "right": [item_id, field]}
+            if left_index in exact:
+                flags.append((left_index, right_index, {"kind": "EXACT", **details}))
+                continue
+            if 5 * min(len(grams), len(left_grams)) < 4 * max(len(grams), len(left_grams)):
+                continue
+            common = len(left_grams & grams)
+            total = len(left_grams) + len(grams) - common
+            if 5 * common >= 4 * total:
+                flag = {"kind": "NEAR", **details, "intersection": common, "union": total}
+                flags.append((left_index, right_index, flag))
+        hashes[digest][split].append(right_index)
+        for gram in prefix:
+            postings[gram][split].append(right_index)
+    return [flag for _, _, flag in sorted(flags)]
 
 
 def find_flags(records):
@@ -58,7 +90,7 @@ def find_flags(records):
             raise ValueError(f"duplicate ID or invalid split for {item_id}")
         ids.add(item_id)
         families[family].add(split)
-        if "prompt" not in row:
+        if row.get("prompt") is None or normalize(row["prompt"]) == "":
             raise ValueError(f"missing prompt for {item_id}")
         for field in FIELDS:
             if field in row and row[field] is not None:
@@ -70,20 +102,7 @@ def find_flags(records):
         for family, splits in sorted(families.items())
         if len(splits) > 1
     ]
-    for left, right in combinations(sorted(items), 2):
-        if left[0] == right[0]:
-            continue
-        _, left_id, left_field, left_hash, left_grams = left
-        _, right_id, right_field, right_hash, right_grams = right
-        details = {"left": [left_id, left_field], "right": [right_id, right_field]}
-        if left_hash == right_hash:
-            flags.append({"kind": "EXACT", **details})
-            continue
-        common = len(left_grams & right_grams)
-        total = len(left_grams) + len(right_grams) - common
-        if total and 5 * common >= 4 * total:
-            flags.append({"kind": "NEAR", **details, "intersection": common, "union": total})
-    return flags
+    return flags + _cross_split_matches(sorted(items))
 
 
 def main():
