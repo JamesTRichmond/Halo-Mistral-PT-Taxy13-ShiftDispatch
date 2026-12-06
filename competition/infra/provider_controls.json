@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "cash_overage_ceiling_usd": 0,
+  "authorization_status": "BLOCKED_PENDING_PROVIDER_EVIDENCE",
+  "required_before_paid_run": [
+    "portal or API balance evidence with timestamp",
+    "credit expiration timestamp and timezone",
+    "eligible products and GPU types",
+    "provider-enforced hard spending limit or billing-disabled account",
+    "proof no card, invoice, overage, auto-reload, or cash fallback can be charged",
+    "bounded job timeout plus explicit maximum resource request"
+  ],
+  "providers": [
+    {
+      "provider": "WhiteCircle",
+      "reported_balance": "USD 500 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Modal",
+      "reported_balance": "USD 200 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Baseten",
+      "reported_balance": "USD 200 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Hugging Face",
+      "reported_balance": "150 credits",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Nebius Token Factory",
+      "reported_balance": "USD 150 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Meta",
+      "reported_balance": "USD 100 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "OpenAI",
+      "reported_balance": "USD 100 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Mistral",
+      "reported_balance": "USD 100 plus 2 months Mistral Pro",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "OpenRouter",
+      "reported_balance": "USD 15 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Lovable",
+      "reported_balance": "100 credits",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Firecrawl",
+      "reported_balance": "10000 credits",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "NVIDIA",
+      "reported_balance": "USD 100 equivalent",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    },
+    {
+      "provider": "Tavily",
+      "reported_balance": "50000 credits",
+      "balance_verified": false,
+      "expiration_verified": false,
+      "hard_zero_overage_verified": false,
+      "evidence_artifact": null,
+      "paid_work_authorized": false
+    }
+  ]
+}
