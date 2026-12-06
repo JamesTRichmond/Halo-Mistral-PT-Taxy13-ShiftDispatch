@@ -93,7 +93,8 @@ def _verify_logits(row, tolerance):
 
 
 def validate(evidence):
-    if evidence.get("temperature") != 0:
+    temperature = evidence.get("temperature")
+    if type(temperature) is not int or temperature != 0:
         raise ValueError("parity smoke must use temperature zero")
     if evidence.get("current_date") != "2026-12-04":
         raise ValueError("current_date is not pinned")

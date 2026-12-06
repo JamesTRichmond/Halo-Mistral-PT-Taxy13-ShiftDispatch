@@ -83,6 +83,13 @@ def test_parity_accepts_complete_synthetic_record(parity_evidence):
     vllm.validate(parity_evidence)
 
 
+@pytest.mark.parametrize("temperature", [False, True, 0.0])
+def test_parity_requires_integer_zero_temperature(parity_evidence, temperature):
+    parity_evidence["temperature"] = temperature
+    with pytest.raises(ValueError, match="temperature zero"):
+        vllm.validate(parity_evidence)
+
+
 def test_parity_rejects_host_date_token_drift(parity_evidence):
     parity_evidence["host_date_renders"][1]["token_ids"] = [1, 3]
     with pytest.raises(ValueError, match="token IDs differ across host dates"):
