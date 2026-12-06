@@ -37,7 +37,9 @@ seeds (180 completions). Both GPU probes await James's run authorization. The cu
 
 From the repository root on the authenticated Mac, use a new local output directory outside the checkout for
 each command. These are separate launches. The H200 command runs B, validates the report, and then runs C in
-the same allocation. Runtime environments have outbound networking disabled. Image builds fetch public inputs.
+the same allocation. Both commands require the bundled inputs to match HEAD. Runtime environments have outbound
+networking disabled. Image builds fetch public inputs. The H200 result includes adapter and merged engine logs
+when those workers ran.
 
 ```bash
 modal run competition/infra/modal_mbpp_probe.py --output-dir /absolute/output/run-a

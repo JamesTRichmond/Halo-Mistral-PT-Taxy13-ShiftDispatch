@@ -363,6 +363,10 @@ def _output_path(value):
 
 def _entrypoint(output_dir: str):
     output = _output_path(output_dir)
+    inputs = ["competition/infra/modal_mbpp_probe.py", "competition/infra/validate_mbpp_sandbox.py"]
+    subprocess.run(["git", "ls-files", "--error-unmatch", *inputs], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *inputs], cwd=ROOT, check=False).returncode != 0:
+        raise ValueError("commit changes to the Run A launch inputs before launching")
     output.mkdir(parents=True, exist_ok=False)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     image.hydrate()

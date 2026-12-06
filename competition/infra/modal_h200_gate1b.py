@@ -27,6 +27,21 @@ TOKEN_IDS = [0, 1, 2, 9, 32, 127, 1000, 10000]
 ABS_TOLERANCE = 0.25
 DATE_SCOPES = ("Pacific/Kiritimati", "Etc/GMT+12")
 DEV = Path("data-generation/shiftdispatch/dev_manifest.json")
+INPUT_FILES = (
+    Path("competition/infra/modal_h200_gate1b.py"),
+    Path("competition/infra/validate_vllm_parity.py"),
+    DEV,
+    *(
+        Path("competition/evaluation") / name
+        for name in (
+            "evaluate_shift_dispatch.py",
+            "shift_dispatch_scorer.py",
+            "shift_dispatch_output.schema.json",
+            "model_pins.json",
+            "system_message.txt",
+        )
+    ),
+)
 ARTIFACTS = {
     "vllm_parity_evidence.json",
     "run.json",
@@ -35,6 +50,8 @@ ARTIFACTS = {
     "summary.json",
     "dev_headroom_report.json",
     "gate1b_failure.json",
+    "vllm_adapter.log",
+    "vllm_merged.log",
 }
 
 
@@ -216,7 +233,7 @@ def _serve(model, request, adapter):
     }
 
 
-def _run_worker(python, stage, output, *args, timezone=None):
+def _run_worker(python, stage, output, *args, timezone=None, log=None):
     env = {
         **os.environ,
         "HF_HUB_OFFLINE": "1",
@@ -227,21 +244,21 @@ def _run_worker(python, stage, output, *args, timezone=None):
     }
     if timezone:
         env["TZ"] = timezone
-    subprocess.run(
-        [
-            python,
-            "-m",
-            "competition.infra.modal_h200_gate1b",
-            "--worker",
-            stage,
-            "--result",
-            str(output),
-            *(str(arg) for arg in args),
-        ],
-        cwd=REMOTE,
-        env=env,
-        check=True,
-    )
+    command = [
+        python,
+        "-m",
+        "competition.infra.modal_h200_gate1b",
+        "--worker",
+        stage,
+        "--result",
+        str(output),
+        *(str(arg) for arg in args),
+    ]
+    if log is None:
+        subprocess.run(command, cwd=REMOTE, env=env, check=True)
+    else:
+        with log.open("x", encoding="utf-8") as file:
+            subprocess.run(command, cwd=REMOTE, env=env, check=True, stdout=file, stderr=subprocess.STDOUT)
     return _json(output)
 
 
@@ -263,8 +280,12 @@ def _parity(work):
     _save(work / "logit_protocol.json", protocol)
     adapter, merged = work / "adapter", work / "merged"
     local = _run_worker(HF_PYTHON, "adapter", work / "local.json", request, adapter, merged)
-    adapter_row = _run_worker(sys.executable, "serve", work / "adapter.json", STORE, request, adapter)
-    merged_row = _run_worker(sys.executable, "serve", work / "merged.json", merged, request)
+    adapter_row = _run_worker(
+        sys.executable, "serve", work / "adapter.json", STORE, request, adapter, log=work.parent / "vllm_adapter.log"
+    )
+    merged_row = _run_worker(
+        sys.executable, "serve", work / "merged.json", merged, request, log=work.parent / "vllm_merged.log"
+    )
     return {
         "temperature": 0,
         "current_date": dates[0]["current_date"],
@@ -394,6 +415,11 @@ def _entrypoint(output_dir: str):
     dest = Path(output_dir).expanduser().resolve()
     if dest.is_relative_to(ROOT):
         raise ValueError("output directory must be outside the checkout")
+    subprocess.run(
+        ["git", "ls-files", "--error-unmatch", *INPUT_FILES], cwd=ROOT, check=True, stdout=subprocess.DEVNULL
+    )
+    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *INPUT_FILES], cwd=ROOT, check=False).returncode != 0:
+        raise ValueError("commit changes to the H200 launch inputs before launching")
     dest.mkdir(parents=True, exist_ok=False)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     outputs = run_h200.remote(revision)
@@ -421,22 +447,7 @@ def _define_app(sdk):
             f"{HF_PYTHON} -m pip install transformers==5.24.1 peft==0.22.0 jsonschema==4.26.0 huggingface-hub==1.33.0",
         )
     )
-    files = (
-        Path("competition/infra/modal_h200_gate1b.py"),
-        Path("competition/infra/validate_vllm_parity.py"),
-        DEV,
-        *(
-            Path("competition/evaluation") / name
-            for name in (
-                "evaluate_shift_dispatch.py",
-                "shift_dispatch_scorer.py",
-                "shift_dispatch_output.schema.json",
-                "model_pins.json",
-                "system_message.txt",
-            )
-        ),
-    )
-    for path in files:
+    for path in INPUT_FILES:
         container = container.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
     container = container.run_function(_prefetch)
     remote = application.function(
