@@ -28,3 +28,23 @@ effective sample size is exactly 240 in each run. The one-sided 95% Hoeffding de
 points. With three seeds, the smallest attainable observed gain meeting the 7.5-point lower-bound target is
 168/720, or 23.33 points, before the per-class guardrail. Seeds do not increase the independent-family count.
 Recalculate from the frozen family weights before any sealed inference. No sealed cases are included in this PR.
+
+## Development evaluator manifest
+
+`dev_manifest.json` supplies 60 development-only cases, balanced at 20 per decision class. The 20 families
+each have three variants. The Morgan family contains the pending-activation and verified-activation pair and an
+uncertain variant. The roster covers all seven constraint families and references only the five accepted packets.
+The authoring records and reference actions are fictional QA fixtures.
+
+The evaluator resolves `tokenizer_path` relative to the manifest. Stage the pinned tokenizer snapshot at
+`local-artifacts/ministral-tokenizer` in the evaluation checkout. The manifest caps each completion at 2,048
+new tokens. Three seeds yield 180 completions for a dev run. Keep this manifest separate from training and sealed
+evaluation. The per-case comparison fields are the prompt and accepted plans.
+
+Run `python -m pytest data-generation/shiftdispatch` from the repository root to verify the roster, source hashes,
+reference scorer outcomes and checker. The manifest-only scan verifies ingestion and family labels. Cross-corpus
+clearance requires the actual training, sealed and general exports.
+
+The leakage checker groups exact hashes by split and indexes globally ordered five-gram prefixes for near
+matches. Its length and prefix filters preserve the inclusive 0.80 Jaccard threshold. Dense duplicate corpora can
+still produce many reported pairs. This is expected output volume.
