@@ -1,0 +1,30 @@
+# ShiftDispatch development scenario skeletons
+
+These records are hand-authored planning skeletons for Gate 1b. They are not training examples, scored cases, or sealed final cases. `split` must remain `dev` and `sealed_final` must remain false.
+
+A skeleton may become a development fixture only after every `source_packet_id` resolves to an accepted packet, the executable scorer and leakage checks pass, and a human reviews the completed case. Related `variant_group_id` values stay in one split. Employer records are fictional and must be labeled `EMPLOYER_POLICY`; federal packets cannot supply employer approval rules.
+
+Production generation remains blocked.
+
+## Leakage preflight
+
+Run `python data-generation/shiftdispatch/check_leakage.py PATH [PATH ...]` on offline
+JSONL exports. Each record carries a globally unique `id`, a `split`, a
+`variant_group_id` and `prompt`. Include `answer` and `reference_code` when the dataset has them.
+The checker compares material across splits, including across fields, and emits only IDs and match counts.
+Any flag requires review. Records with fewer than five tokens only have exact-hash coverage. A clear scan
+does not rule out paraphrase, shared templates or common generator ancestry. Keep sealed inputs in the restricted
+review environment. The six planning skeletons are not the comparison export.
+
+## Sealed roster design
+
+Keep paired counterfactuals in training and development, with each family confined to one split. Design Run 1 and
+the Option 1 reserve as disjoint sets of 240 independently authored singleton families, with 80 cases per
+decision class in each run. Audit common incident ancestry, shared variants and group IDs across all splits
+before freezing either roster. Related cases cannot become independent by assigning different IDs.
+
+If the independence design holds, each family has weight 1/240. The sum of squared weights is 1/240, so projected
+effective sample size is exactly 240 in each run. The one-sided 95% Hoeffding deduction is 15.80 percentage
+points. With three seeds, the smallest attainable observed gain meeting the 7.5-point lower-bound target is
+168/720, or 23.33 points, before the per-class guardrail. Seeds do not increase the independent-family count.
+Recalculate from the frozen family weights before any sealed inference. No sealed cases are included in this PR.
