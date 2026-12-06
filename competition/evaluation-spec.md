@@ -1,7 +1,8 @@
 # ShiftDispatch Gate 1 contract
 
-Status: revised proposal for Governor review. Gate 1 remains open. No dataset has been generated, no scorer has
-been implemented, and no training or credit-consuming evaluation has run.
+Status: Gate 1 closed by James on 2026-12-05 after Governor readiness confirmation at
+`60a682b3ceb8263763fdc50fe0a6d08b6ec70a5b`. Gate 1b implementation is active. No training or
+credit-consuming evaluation has run.
 
 ## Decision register
 
@@ -11,8 +12,8 @@ been implemented, and no training or credit-consuming evaluation has run.
 | Proposed here | Output schema and scorer contract, 60 development cases, training-stage sizes, resource estimates and four-lane implementation contract |
 | Pending execution evidence | Hub, dataset and scorer revisions, verified provider balances, rates, expiry and hard billing controls, GPU availability, serving path, final training method and public artifacts |
 
-The approved strict-success definition and regression ceiling do not depend on the unresolved choices. A proposal
-becomes fixed only after James closes Gate 1 or a later gate that names it.
+James's Gate 1 closure fixes the task, regression, sampling, judge-scope and Option 1 follow-up contracts recorded
+below. Items explicitly assigned to later gates remain proposals until their named approval.
 
 ## Task contract
 
@@ -68,10 +69,13 @@ The required top-level keys are `schema_version`, `case_id`, `decision`, `execut
 `REASSIGN_JOB`, `RESCHEDULE_JOB`, `HOLD_JOB` and `NO_CHANGE`. Constraint-family values are the seven names in the
 schema.
 
-An input contains catalogs of valid job, technician, evidence, approval and missing-fact IDs. An output ID outside
-the corresponding catalog fails. Approval IDs therefore come from the case instead of from a global list that might
+An input contains catalogs of valid job, technician, subject, evidence, approval and missing-fact IDs. An output ID outside
+the corresponding catalog fails. IDs use exact, case-sensitive matching without whitespace trimming.
+Approval IDs come from the case instead of from a global list that might
 invent an authority. A `REASSIGN_JOB` needs a technician and no proposed start. A `RESCHEDULE_JOB` needs an RFC 3339
-start. `HOLD_JOB` and `NO_CHANGE` take neither. Each action and blocker needs at least one evidence ID.
+start with seconds and an explicit offset. The scorer compares starts as UTC instants and preserves fractional
+precision. The scheduling profile excludes leap seconds and starts outside the representable UTC calendar.
+`HOLD_JOB` and `NO_CHANGE` take neither a technician nor a start. Each action and blocker needs at least one evidence ID.
 
 ### Gold contract
 
@@ -85,7 +89,13 @@ Each case has one or more accepted plans. An accepted plan declares:
 - permitted optional findings that do not change the plan;
 - a `variant_group_id`, split and seven-family coverage flags.
 
-The scorer canonicalizes object keys and array entries, but it does not rewrite meanings. A model passes one case
+In gold records, `evidence_ids` is the mandatory set on each relationship. The optional
+`permitted_evidence_ids` field is the full allowlist and defaults to the mandatory set. Gold
+`optional_findings` declares any additional entries by `blockers`, `required_approvals` or `missing_facts`.
+An optional entry has its own evidence requirements. Semantic identities exclude evidence arrays, so repeating
+one identity with a different citation list fails. Each response must match one complete accepted plan.
+
+The scorer canonicalizes object keys and array entries. A model passes one case
 only when all of these checks pass:
 
 1. The raw response parses and validates against the schema.
@@ -114,7 +124,8 @@ report each check, decision class and constraint family, but partial credit does
 | Unsupported action, missing evidence, invented authority or omitted required approval | 0 |
 | Evaluator or serving outage shown by the infrastructure health record | invalid run item; retry once with the same request ID, then stop the run rather than score it |
 
-The scorer records the raw response before parsing. A generation timeout is a model failure only after the same
+The evaluation harness records the raw response before parsing and supplies the transport classification.
+The scorer returns no numeric score for a classified infrastructure failure. A generation timeout is a model failure only after the same
 deadline has passed for prevalidated control requests and the endpoint health check remains good. An infrastructure
 timeout is not converted into model score zero. For the 3,968-item suite, permit one identical transport retry per verified infrastructure
 failure, at most ten retry attempts per checkpoint across the suite, with identical deadlines and eligibility for
@@ -490,8 +501,8 @@ review. The deadline used by this project is the organizer's supplied extension:
 
 ## Gates and next review
 
-Gate 1 remains open pending Governor's final readiness confirmation, Deputy reconciliation and James's formal
-close. Gate 1b implements fixtures, scorers, manifests, cost controls and smokes only after closure.
+Gate 1 closed on 2026-12-05 after Governor readiness confirmation, Deputy reconciliation and James's formal
+close. Gate 1b now implements fixtures, scorers, manifests, cost controls and smoke tests.
 
 James completed the Mistakes & Deltas check-in. The original bootstrap achieved 94.6% coverage against a
 99% target in the 427-item sparse-boundary diagnostic. Rare harms were underrepresented in empirical tails,
@@ -513,7 +524,7 @@ required evidence in a different order passes the same set comparison.
 | Card 8. Judge reruns only 240 cases, with separate general verification and scoped verdict | APPROVED by James |
 | Card 9. Conditional general-suite authorization, hard $0 overage and bounded symmetric retries | APPROVED by James |
 | Cards 10–11. Causal check-in on coverage and scoring | COMPLETED by James |
-| Gate 1 closure | PENDING Governor final readiness confirmation and James's formal close |
+| Gate 1 closure | CLOSED by James on 2026-12-05 after Governor readiness confirmation at `60a682b3ceb8263763fdc50fe0a6d08b6ec70a5b` |
 
 Gold authors derive the action sets from job scope, applicable dated rules, travel, parts and appointment evidence.
 A renewal certificate establishes training only. Known pending HR or EHS activation blocks assignment. An unknown

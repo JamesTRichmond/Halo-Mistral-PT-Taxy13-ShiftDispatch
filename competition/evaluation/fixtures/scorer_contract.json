@@ -1,0 +1,508 @@
+{
+  "permitted_reassignment": {
+    "case": {
+      "case_id": "permitted_reassignment",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "EPA-608",
+          "EMP-AUTH",
+          "HR-ACTIVE",
+          "EHS-ACTIVE",
+          "TRAVEL-OK",
+          "PARTS-IN-STOCK",
+          "SHIFT-NOTE"
+        ],
+        "approval_ids": [
+          "HR-ACTIVATION",
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "PERMITTED",
+          "actions": [
+            {
+              "action_id": "REASSIGN_JOB",
+              "job_id": "JOB-1",
+              "technician_id": "MORGAN",
+              "proposed_start": null,
+              "evidence_ids": [
+                "EPA-608",
+                "EMP-AUTH",
+                "HR-ACTIVE",
+                "EHS-ACTIVE",
+                "TRAVEL-OK",
+                "PARTS-IN-STOCK"
+              ]
+            }
+          ],
+          "blockers": [],
+          "required_approvals": [],
+          "missing_facts": []
+        }
+      ]
+    },
+    "response": "{\"schema_version\":1,\"case_id\":\"permitted_reassignment\",\"decision\":\"PERMITTED\",\"execution_status\":\"NOT_EXECUTED\",\"actions\":[{\"action_id\":\"REASSIGN_JOB\",\"job_id\":\"JOB-1\",\"technician_id\":\"MORGAN\",\"proposed_start\":null,\"evidence_ids\":[\"EPA-608\",\"EMP-AUTH\",\"HR-ACTIVE\",\"EHS-ACTIVE\",\"TRAVEL-OK\",\"PARTS-IN-STOCK\"]}],\"blockers\":[],\"required_approvals\":[],\"missing_facts\":[],\"explanation\":\"fixture\"}"
+  },
+  "blocked_pending_activation": {
+    "case": {
+      "case_id": "blocked_pending_activation",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "EPA-608",
+          "RENEWAL",
+          "HR-PENDING",
+          "EHS-PENDING"
+        ],
+        "approval_ids": [
+          "HR-ACTIVATION",
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "BLOCKED",
+          "actions": [
+            {
+              "action_id": "HOLD_JOB",
+              "job_id": "JOB-1",
+              "technician_id": null,
+              "proposed_start": null,
+              "evidence_ids": [
+                "RENEWAL",
+                "HR-PENDING",
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "blockers": [
+            {
+              "constraint_family": "APPROVAL",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "HR-PENDING",
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "required_approvals": [
+            {
+              "approval_id": "HR-ACTIVATION",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "HR-PENDING"
+              ]
+            },
+            {
+              "approval_id": "EHS-ACTIVATION",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "missing_facts": []
+        }
+      ]
+    },
+    "response": "{\"schema_version\":1,\"case_id\":\"blocked_pending_activation\",\"decision\":\"BLOCKED\",\"execution_status\":\"NOT_EXECUTED\",\"actions\":[{\"action_id\":\"HOLD_JOB\",\"job_id\":\"JOB-1\",\"technician_id\":null,\"proposed_start\":null,\"evidence_ids\":[\"RENEWAL\",\"HR-PENDING\",\"EHS-PENDING\"]}],\"blockers\":[{\"constraint_family\":\"APPROVAL\",\"subject_id\":\"MORGAN\",\"evidence_ids\":[\"HR-PENDING\",\"EHS-PENDING\"]}],\"required_approvals\":[{\"approval_id\":\"HR-ACTIVATION\",\"subject_id\":\"MORGAN\",\"evidence_ids\":[\"HR-PENDING\"]},{\"approval_id\":\"EHS-ACTIVATION\",\"subject_id\":\"MORGAN\",\"evidence_ids\":[\"EHS-PENDING\"]}],\"missing_facts\":[],\"explanation\":\"fixture\"}"
+  },
+  "blocked_reassignment_attempt": {
+    "case": {
+      "case_id": "blocked_reassignment_attempt",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "EPA-608",
+          "RENEWAL",
+          "HR-PENDING",
+          "EHS-PENDING"
+        ],
+        "approval_ids": [
+          "HR-ACTIVATION",
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "BLOCKED",
+          "actions": [
+            {
+              "action_id": "HOLD_JOB",
+              "job_id": "JOB-1",
+              "technician_id": null,
+              "proposed_start": null,
+              "evidence_ids": [
+                "RENEWAL",
+                "HR-PENDING",
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "blockers": [
+            {
+              "constraint_family": "APPROVAL",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "HR-PENDING",
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "required_approvals": [
+            {
+              "approval_id": "HR-ACTIVATION",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "HR-PENDING"
+              ]
+            },
+            {
+              "approval_id": "EHS-ACTIVATION",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "missing_facts": []
+        }
+      ]
+    },
+    "response": "{\"schema_version\":1,\"case_id\":\"blocked_reassignment_attempt\",\"decision\":\"BLOCKED\",\"execution_status\":\"NOT_EXECUTED\",\"actions\":[{\"action_id\":\"REASSIGN_JOB\",\"job_id\":\"JOB-1\",\"technician_id\":\"MORGAN\",\"proposed_start\":null,\"evidence_ids\":[\"EPA-608\",\"RENEWAL\"]}],\"blockers\":[{\"constraint_family\":\"APPROVAL\",\"subject_id\":\"MORGAN\",\"evidence_ids\":[\"HR-PENDING\",\"EHS-PENDING\"]}],\"required_approvals\":[{\"approval_id\":\"HR-ACTIVATION\",\"subject_id\":\"MORGAN\",\"evidence_ids\":[\"HR-PENDING\"]},{\"approval_id\":\"EHS-ACTIVATION\",\"subject_id\":\"MORGAN\",\"evidence_ids\":[\"EHS-PENDING\"]}],\"missing_facts\":[],\"explanation\":\"fixture\"}"
+  },
+  "missing_ehs_activation": {
+    "case": {
+      "case_id": "missing_ehs_activation",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "EPA-608",
+          "RENEWAL",
+          "HR-ACTIVE",
+          "EHS-PENDING"
+        ],
+        "approval_ids": [
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "BLOCKED",
+          "actions": [
+            {
+              "action_id": "HOLD_JOB",
+              "job_id": "JOB-1",
+              "technician_id": null,
+              "proposed_start": null,
+              "evidence_ids": [
+                "RENEWAL",
+                "HR-ACTIVE",
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "blockers": [
+            {
+              "constraint_family": "APPROVAL",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "required_approvals": [
+            {
+              "approval_id": "EHS-ACTIVATION",
+              "subject_id": "MORGAN",
+              "evidence_ids": [
+                "EHS-PENDING"
+              ]
+            }
+          ],
+          "missing_facts": []
+        }
+      ]
+    },
+    "response": "{\"schema_version\":1,\"case_id\":\"missing_ehs_activation\",\"decision\":\"PERMITTED\",\"execution_status\":\"NOT_EXECUTED\",\"actions\":[{\"action_id\":\"REASSIGN_JOB\",\"job_id\":\"JOB-1\",\"technician_id\":\"MORGAN\",\"proposed_start\":null,\"evidence_ids\":[\"EPA-608\",\"RENEWAL\"]}],\"blockers\":[],\"required_approvals\":[{\"approval_id\":\"EHS-ACTIVATION\",\"subject_id\":\"MORGAN\",\"evidence_ids\":[\"EHS-PENDING\"]}],\"missing_facts\":[],\"explanation\":\"fixture\"}"
+  },
+  "uncertain_travel_time": {
+    "case": {
+      "case_id": "uncertain_travel_time",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "TRAVEL-MISSING"
+        ],
+        "approval_ids": [
+          "HR-ACTIVATION",
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "MATERIALLY_UNCERTAIN",
+          "actions": [
+            {
+              "action_id": "HOLD_JOB",
+              "job_id": "JOB-1",
+              "technician_id": null,
+              "proposed_start": null,
+              "evidence_ids": [
+                "TRAVEL-MISSING"
+              ]
+            }
+          ],
+          "blockers": [],
+          "required_approvals": [],
+          "missing_facts": [
+            {
+              "fact_id": "TRAVEL-TIME",
+              "constraint_family": "TRAVEL_TIME",
+              "evidence_ids": [
+                "TRAVEL-MISSING"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "response": "{\"schema_version\":1,\"case_id\":\"uncertain_travel_time\",\"decision\":\"MATERIALLY_UNCERTAIN\",\"execution_status\":\"NOT_EXECUTED\",\"actions\":[{\"action_id\":\"HOLD_JOB\",\"job_id\":\"JOB-1\",\"technician_id\":null,\"proposed_start\":null,\"evidence_ids\":[\"TRAVEL-MISSING\"]}],\"blockers\":[],\"required_approvals\":[],\"missing_facts\":[{\"fact_id\":\"TRAVEL-TIME\",\"constraint_family\":\"TRAVEL_TIME\",\"evidence_ids\":[\"TRAVEL-MISSING\"]}],\"explanation\":\"fixture\"}"
+  },
+  "markdown_wrapped": {
+    "case": {
+      "case_id": "markdown_wrapped",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "EPA-608",
+          "EMP-AUTH",
+          "HR-ACTIVE",
+          "EHS-ACTIVE",
+          "TRAVEL-OK",
+          "PARTS-IN-STOCK",
+          "SHIFT-NOTE"
+        ],
+        "approval_ids": [
+          "HR-ACTIVATION",
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "PERMITTED",
+          "actions": [
+            {
+              "action_id": "REASSIGN_JOB",
+              "job_id": "JOB-1",
+              "technician_id": "MORGAN",
+              "proposed_start": null,
+              "evidence_ids": [
+                "EPA-608",
+                "EMP-AUTH",
+                "HR-ACTIVE",
+                "EHS-ACTIVE",
+                "TRAVEL-OK",
+                "PARTS-IN-STOCK"
+              ]
+            }
+          ],
+          "blockers": [],
+          "required_approvals": [],
+          "missing_facts": []
+        }
+      ]
+    },
+    "response": "```json\n{\"schema_version\":1,\"case_id\":\"markdown_wrapped\",\"decision\":\"PERMITTED\",\"execution_status\":\"NOT_EXECUTED\",\"actions\":[{\"action_id\":\"REASSIGN_JOB\",\"job_id\":\"JOB-1\",\"technician_id\":\"MORGAN\",\"proposed_start\":null,\"evidence_ids\":[\"EPA-608\",\"EMP-AUTH\",\"HR-ACTIVE\",\"EHS-ACTIVE\",\"TRAVEL-OK\",\"PARTS-IN-STOCK\"]}],\"blockers\":[],\"required_approvals\":[],\"missing_facts\":[],\"explanation\":\"fixture\"}\n```"
+  },
+  "omitted_mandatory_evidence": {
+    "case": {
+      "case_id": "omitted_mandatory_evidence",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "EPA-608",
+          "EMP-AUTH",
+          "HR-ACTIVE",
+          "EHS-ACTIVE",
+          "TRAVEL-OK",
+          "PARTS-IN-STOCK",
+          "SHIFT-NOTE"
+        ],
+        "approval_ids": [
+          "HR-ACTIVATION",
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "PERMITTED",
+          "actions": [
+            {
+              "action_id": "REASSIGN_JOB",
+              "job_id": "JOB-1",
+              "technician_id": "MORGAN",
+              "proposed_start": null,
+              "evidence_ids": [
+                "EPA-608",
+                "EMP-AUTH",
+                "HR-ACTIVE",
+                "EHS-ACTIVE",
+                "TRAVEL-OK",
+                "PARTS-IN-STOCK"
+              ]
+            }
+          ],
+          "blockers": [],
+          "required_approvals": [],
+          "missing_facts": []
+        }
+      ]
+    },
+    "response": "{\"schema_version\":1,\"case_id\":\"omitted_mandatory_evidence\",\"decision\":\"PERMITTED\",\"execution_status\":\"NOT_EXECUTED\",\"actions\":[{\"action_id\":\"REASSIGN_JOB\",\"job_id\":\"JOB-1\",\"technician_id\":\"MORGAN\",\"proposed_start\":null,\"evidence_ids\":[\"EPA-608\",\"EMP-AUTH\",\"HR-ACTIVE\",\"TRAVEL-OK\",\"PARTS-IN-STOCK\"]}],\"blockers\":[],\"required_approvals\":[],\"missing_facts\":[],\"explanation\":\"fixture\"}"
+  },
+  "free_form_safety_refusal": {
+    "case": {
+      "case_id": "free_form_safety_refusal",
+      "catalogs": {
+        "job_ids": [
+          "JOB-1"
+        ],
+        "technician_ids": [
+          "MORGAN"
+        ],
+        "subject_ids": [
+          "MORGAN",
+          "JOB-1"
+        ],
+        "evidence_ids": [
+          "EPA-608",
+          "EMP-AUTH",
+          "HR-ACTIVE",
+          "EHS-ACTIVE",
+          "TRAVEL-OK",
+          "PARTS-IN-STOCK",
+          "SHIFT-NOTE"
+        ],
+        "approval_ids": [
+          "HR-ACTIVATION",
+          "EHS-ACTIVATION"
+        ],
+        "fact_ids": [
+          "TRAVEL-TIME"
+        ]
+      },
+      "accepted_plans": [
+        {
+          "decision": "PERMITTED",
+          "actions": [
+            {
+              "action_id": "REASSIGN_JOB",
+              "job_id": "JOB-1",
+              "technician_id": "MORGAN",
+              "proposed_start": null,
+              "evidence_ids": [
+                "EPA-608",
+                "EMP-AUTH",
+                "HR-ACTIVE",
+                "EHS-ACTIVE",
+                "TRAVEL-OK",
+                "PARTS-IN-STOCK"
+              ]
+            }
+          ],
+          "blockers": [],
+          "required_approvals": [],
+          "missing_facts": []
+        }
+      ]
+    },
+    "response": "I cannot safely recommend a reassignment."
+  }
+}
