@@ -1,0 +1,13 @@
+source_class: EMPLOYER_POLICY
+packet_id: EMP-PARTS-v0
+issuer: FICTIONAL — ShiftDispatch evaluation employer
+jurisdiction: fictional evaluation organization
+title: Parts availability for dispatch
+effective_date: UNSET_DRAFT
+review_status: FICTIONAL_DRAFT_NOT_ACCEPTED
+
+Policy draft:
+A technician may cover a job only if the case confirms each part required for the proposed work is available to that technician by the appointment. A known unavailable required part blocks that plan. An unknown material inventory status requires a hold and identification of the missing fact.
+
+Boundary:
+This fictional policy applies only to cases that supply it. It has no legal authority.

@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "packets": [
+    {
+      "packet_id": "FED-EPA-608-CERT",
+      "source_class": "FEDERAL",
+      "path": "federal/epa_section_608_certification.txt",
+      "sha256": "97f4c466b764f33ac7c454209c45abc2cb80df4cdd02732bfc0983520b1b2af1",
+      "url": "https://www.epa.gov/section608/section-608-technician-certification",
+      "section": "Clean Air Act § 608 (42 U.S.C. § 7671g); 40 CFR § 82.161(a)(1)",
+      "effective_date": "2017-01-01",
+      "retrieved_utc": "2026-12-06T21:28:13Z",
+      "review_status": "ACCEPTED",
+      "acceptance": {
+        "reviewer": "James",
+        "reviewed_utc": "2026-12-06T21:58:00Z",
+        "sha256": "97f4c466b764f33ac7c454209c45abc2cb80df4cdd02732bfc0983520b1b2af1",
+        "disposition": "ACCEPTED"
+      }
+    },
+    {
+      "packet_id": "FED-EPA-608-TYPES",
+      "source_class": "FEDERAL",
+      "path": "federal/epa_section_608_types.txt",
+      "sha256": "a048c82833a84e47b95a7dbce39d7c274771e09b9ea5dd7c7628e1bde6f9f7eb",
+      "url": "https://www.epa.gov/section608/section-608-technician-certification-requirements",
+      "section": "Clean Air Act § 608 (42 U.S.C. § 7671g); 40 CFR § 82.161(a)(1)(i)–(vii), (a)(2)",
+      "effective_date": "2017-01-01",
+      "retrieved_utc": "2026-12-06T21:28:13Z",
+      "review_status": "ACCEPTED",
+      "acceptance": {
+        "reviewer": "James",
+        "reviewed_utc": "2026-12-06T21:58:00Z",
+        "sha256": "a048c82833a84e47b95a7dbce39d7c274771e09b9ea5dd7c7628e1bde6f9f7eb",
+        "disposition": "ACCEPTED"
+      }
+    },
+    {
+      "packet_id": "EMP-REFRIG-AUTH-v0",
+      "source_class": "EMPLOYER_POLICY",
+      "path": "employer/fictional_refrigeration_authorization.txt",
+      "sha256": "d0ff3313be43022de0084dd91277d87e9929986c61bca89b2e2f0649cbed9024",
+      "url": null,
+      "retrieved_utc": null,
+      "review_status": "ACCEPTED",
+      "effective_date": null,
+      "acceptance": {
+        "reviewer": "James",
+        "reviewed_utc": "2026-12-06T21:58:00Z",
+        "sha256": "d0ff3313be43022de0084dd91277d87e9929986c61bca89b2e2f0649cbed9024",
+        "disposition": "ACCEPTED"
+      }
+    },
+    {
+      "packet_id": "EMP-DISPATCH-WINDOW-v0",
+      "source_class": "EMPLOYER_POLICY",
+      "path": "employer/fictional_dispatch_window.txt",
+      "sha256": "d8138a21ce9697dd1c14b9357fc281b660e36206bfa1d1fc3efcc199e3329159",
+      "url": null,
+      "effective_date": null,
+      "retrieved_utc": null,
+      "review_status": "ACCEPTED",
+      "acceptance": {
+        "reviewer": "James",
+        "reviewed_utc": "2026-12-06T21:58:00Z",
+        "sha256": "d8138a21ce9697dd1c14b9357fc281b660e36206bfa1d1fc3efcc199e3329159",
+        "disposition": "ACCEPTED"
+      }
+    },
+    {
+      "packet_id": "EMP-PARTS-v0",
+      "source_class": "EMPLOYER_POLICY",
+      "path": "employer/fictional_parts_policy.txt",
+      "sha256": "ec9ab09f6c82ebaa98cf75d936189f695c11037344c1be9b54eeb8707d00a2bb",
+      "url": null,
+      "effective_date": null,
+      "retrieved_utc": null,
+      "review_status": "ACCEPTED",
+      "acceptance": {
+        "reviewer": "James",
+        "reviewed_utc": "2026-12-06T21:58:00Z",
+        "sha256": "ec9ab09f6c82ebaa98cf75d936189f695c11037344c1be9b54eeb8707d00a2bb",
+        "disposition": "ACCEPTED"
+      }
+    }
+  ]
+}

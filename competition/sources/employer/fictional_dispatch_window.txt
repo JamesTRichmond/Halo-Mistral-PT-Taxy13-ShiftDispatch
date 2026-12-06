@@ -1,0 +1,13 @@
+source_class: EMPLOYER_POLICY
+packet_id: EMP-DISPATCH-WINDOW-v0
+issuer: FICTIONAL — ShiftDispatch evaluation employer
+jurisdiction: fictional evaluation organization
+title: Dispatch travel and customer windows
+effective_date: UNSET_DRAFT
+review_status: FICTIONAL_DRAFT_NOT_ACCEPTED
+
+Policy draft:
+A reassignment requires documented travel time and a proposed arrival within the recorded customer window. A reschedule requires a case-recorded confirmed replacement window. Hold if a material travel estimate or window is missing and identify what is needed. A known infeasible window blocks that plan.
+
+Boundary:
+This fictional policy applies only to cases that supply it. It has no legal authority.
