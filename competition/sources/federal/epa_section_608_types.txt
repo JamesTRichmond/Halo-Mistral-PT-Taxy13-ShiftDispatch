@@ -4,13 +4,19 @@ issuer: United States Environmental Protection Agency
 jurisdiction: United States
 title: Section 608 Technician Certification Requirements
 url: https://www.epa.gov/section608/section-608-technician-certification-requirements
-retrieved_utc: 2026-12-05
+section: Clean Air Act § 608 (42 U.S.C. § 7671g); 40 CFR § 82.161(a)(1)(i)–(vii), (a)(2)
+regulation_url: https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-82/subpart-F/section-82.161
+effective_date: 2017-01-01
+effective_date_basis: 81 FR 82272 final rule effective date; substitute scope begins 2018-01-01 per § 82.161
+effective_date_source: https://www.federalregister.gov/d/2016-24215
+retrieved_utc: 2026-12-06T21:28:13Z
 source_last_updated: 2026-11-16
 effective_scope: stationary refrigeration and air-conditioning
 review_status: HUMAN_REVIEW_REQUIRED
 
-Authoritative excerpt:
-EPA identifies Type I for small appliances, Type II for high- or very-high-pressure appliances except small appliances and MVACs, Type III for low-pressure appliances, and Universal for all equipment types. Apprentices may work without certification only while closely and continually supervised by a certified technician.
+Verbatim EPA webpage excerpt:
+For servicing small appliances (Type I).
+For servicing or disposing of high- or very high-pressure appliances, except small appliances and MVACs (Type II).
 
 ShiftDispatch interpretation boundary:
-A case must supply equipment type and work activity before this packet supports a scope decision. This packet does not create an employer authorization or approval.
+The narrow example contrasts small appliances with high-pressure stationary equipment. Use the full regulatory classification in 40 CFR § 82.161(a)(1), which includes medium-pressure equipment under Type II and additional exceptions. Type III covers low-pressure appliances; Universal covers the categories in (i)–(iii). Do not infer equipment type or apply the closely and continually supervised apprentice exception without case evidence. No employer approval is created.

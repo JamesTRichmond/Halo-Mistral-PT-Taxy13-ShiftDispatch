@@ -4,13 +4,18 @@ issuer: United States Environmental Protection Agency
 jurisdiction: United States
 title: Section 608 Technician Certification
 url: https://www.epa.gov/section608/section-608-technician-certification
-retrieved_utc: 2026-12-05
+section: Clean Air Act § 608 (42 U.S.C. § 7671g); 40 CFR § 82.161(a)(1)
+regulation_url: https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-82/subpart-F/section-82.161
+effective_date: 2017-01-01
+effective_date_basis: 81 FR 82272 final rule effective date; substitute scope begins 2018-01-01 per § 82.161
+effective_date_source: https://www.federalregister.gov/d/2016-24215
+retrieved_utc: 2026-12-06T21:28:13Z
 source_last_updated: 2026-11-16
 effective_scope: stationary refrigeration and air-conditioning
 review_status: HUMAN_REVIEW_REQUIRED
 
-Authoritative excerpt:
-EPA regulations under Clean Air Act Section 608 require certification for technicians who maintain, service, repair, or dispose of equipment that could release covered refrigerants. Certification requires an EPA-approved test administered by an EPA-approved certifying organization. Section 608 technician credentials do not expire.
+Verbatim EPA webpage excerpt:
+Section 608 Technician Certification credentials do not expire.
 
 ShiftDispatch interpretation boundary:
-This packet establishes the federal certification requirement and non-expiration. It does not establish employer authorization, HR activation, EHS approval, scheduling feasibility, or parts availability.
+For covered activities that can breach the refrigerant circuit, apply the certification-exam requirement in 40 CFR § 82.161(a)(1). Scope expansion to non-exempt substitute refrigerants applies from 2018-01-01. The EPA webpage excerpt establishes non-expiration of the federal credential only. Employer authorization, HR and EHS records are separate.
