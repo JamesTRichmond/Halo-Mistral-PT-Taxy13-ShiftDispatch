@@ -33,6 +33,7 @@ def test_mbpp_command_pins_the_scratch_mount_and_process_namespace():
     assert {"--unshare-pid", "--disable-userns", "--die-with-parent", "--remount-ro"} <= set(cmd)
     assert mbpp.SANDBOX_CPU == (1.0, 1.0)
     assert mbpp.SANDBOX_MEMORY == (1024, 1024)
+    assert mbpp.SANDBOX_RUNTIME == "vm"
 
 
 @pytest.fixture

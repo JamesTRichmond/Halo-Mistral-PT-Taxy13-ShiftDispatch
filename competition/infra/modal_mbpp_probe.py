@@ -25,6 +25,7 @@ WALL_SECONDS = 10
 REFERENCE_COUNT = 427
 SANDBOX_CPU = (1.0, 1.0)
 SANDBOX_MEMORY = (1024, 1024)
+SANDBOX_RUNTIME = "vm"
 SANDBOX_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "TMPDIR": "/tmp"}
 _LIMITS = """
 import resource
@@ -114,6 +115,10 @@ def _sandbox_command():
         "/tmp",
         "--remount-ro",
         "/",
+        "--remount-ro",
+        "/dev",
+        "--remount-ro",
+        "/proc",
         "--chdir",
         "/tmp",
     ]
@@ -181,7 +186,7 @@ def verified_denial(path):
         with open(path, "xb"):
             pass
     except OSError as error:
-        return error.errno in (errno.EROFS, errno.EACCES, errno.EPERM)
+        return error.errno in (errno.EROFS, errno.EACCES, errno.EPERM, errno.ENOENT)
     return False
 
 try:
@@ -190,7 +195,9 @@ try:
 except OSError:
     network_denied = True
 
-outside_write_denied = verified_denial("/isolation-probe") and verified_denial("/usr/isolation-probe")
+outside_write_denied = all(
+    verified_denial(path) for path in ("/isolation-probe", "/usr/isolation-probe", "/dev/shm/isolation-probe")
+)
 root_read_only = bool(os.statvfs("/").f_flag & os.ST_RDONLY)
 scratch = os.statvfs("/tmp")
 scratch_limit = scratch.f_frsize * scratch.f_blocks
@@ -306,6 +313,7 @@ def _run_probe(image_id, revision):
     evidence = {
         "image_digest": image_id,
         "image_digest_kind": "modal_immutable_image_id",
+        "sandbox_runtime": SANDBOX_RUNTIME,
         "launcher_revision": revision,
         "captured_utc": datetime.now(UTC).isoformat(),
         "dataset_revision": SNAPSHOT,
@@ -368,6 +376,7 @@ def _entrypoint(output_dir: str):
         image=image,
         cpu=SANDBOX_CPU,
         memory=SANDBOX_MEMORY,
+        runtime=SANDBOX_RUNTIME,
         block_network=True,
         timeout=7200,
         workdir="/opt/shift",

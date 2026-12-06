@@ -45,12 +45,14 @@ modal run competition/infra/modal_h200_gate1b.py --output-dir /absolute/output/r
 ```
 
 Run A pins the Hugging Face sanitized MBPP commit and materializes its four splits in the image. It retains the
-immutable Modal image ID and reference manifest hash. A bubblewrap namespace creates each task's read-only
+immutable Modal image ID and reference manifest hash. The VM runtime supports nested Linux isolation. A
+bubblewrap namespace creates each task's read-only
 root and bounded temporary filesystem. Unsupported namespace operations or invisible cgroup limits stop
 the run before executing any reference. A failed validator is written to the same evidence JSON.
 
-The H200 launcher keeps the Halo local PyTorch/Transformers/PEFT environment separate from the vLLM serving
-environment in one image. It captures two real calendar dates using different timezone scopes on that allocation,
+The H200 launcher requests 48 GiB of host RAM for checkpoint loading and merging. It keeps the Halo local
+PyTorch/Transformers/PEFT environment separate from the vLLM serving environment in one image. It captures
+two real calendar dates using different timezone scopes on that allocation,
 with the system date fixed in both renders. The raw-logit smoke compares eight fixed token IDs at the final
 prompt position with a declared 0.25 absolute tolerance. Run C reports per-family figures with overlapping
 membership and measures peak Torch allocation and reservation. A failure JSON identifies the stage if the

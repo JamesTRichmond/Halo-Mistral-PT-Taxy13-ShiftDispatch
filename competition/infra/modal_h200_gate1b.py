@@ -22,6 +22,7 @@ VLLM_VERSION = "0.32.0"
 VLLM_IMAGE = "vllm/vllm-openai@sha256:6ee133356d49ed24cee03dd0cda3d3980279a11c107ce3e752c89e76540f41c9"
 GPU = "H200"
 WALL_SECONDS = 7200
+HOST_MEMORY_MIB = 49152
 TOKEN_IDS = [0, 1, 2, 9, 32, 127, 1000, 10000]
 ABS_TOLERANCE = 0.25
 DATE_SCOPES = ("Pacific/Kiritimati", "Etc/GMT+12")
@@ -415,7 +416,8 @@ def _define_app(sdk):
         .entrypoint([])
         .run_commands(
             "python -m venv /opt/halo-hf",
-            f"{HF_PYTHON} -m pip install --index-url https://download.pytorch.org/whl/cu130 torch==2.11.0+cu130",
+            f"{HF_PYTHON} -m pip install --index-url https://download.pytorch.org/whl/cu130 "
+            "torch==2.11.0+cu130 torchvision==0.26.0+cu130",
             f"{HF_PYTHON} -m pip install transformers==5.24.1 peft==0.22.0 jsonschema==4.26.0 huggingface-hub==1.33.0",
         )
     )
@@ -437,7 +439,14 @@ def _define_app(sdk):
     for path in files:
         container = container.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
     container = container.run_function(_prefetch)
-    remote = application.function(image=container, gpu=GPU, timeout=WALL_SECONDS, block_network=True, retries=0)(_gpu)
+    remote = application.function(
+        image=container,
+        gpu=GPU,
+        memory=HOST_MEMORY_MIB,
+        timeout=WALL_SECONDS,
+        block_network=True,
+        retries=0,
+    )(_gpu)
     entrypoint = application.local_entrypoint()(_entrypoint)
     return application, remote, entrypoint
 
