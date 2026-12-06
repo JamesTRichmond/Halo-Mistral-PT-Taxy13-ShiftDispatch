@@ -168,17 +168,33 @@ is frozen.
 The planned judge-facing command scores one model on the 240-case manifest:
 
 ```bash
-python <planned-task-evaluator> \
-  --model <model-or-endpoint> \
+python -m competition.evaluation.evaluate_shift_dispatch \
+  --model <prefetched-full-checkpoint-directory> \
   --manifest competition/evaluation/manifests/shiftdispatch-final-v1.json \
   --seeds 17 43 101 \
   --output-dir <outside-repository-directory>
 ```
 
-This command does not exist yet. Gate 1b must implement it and prove that a clean checkout can invoke it without a
-token for public final artifacts. One invocation produces 240 x 3 = 720 completions. Running it once for the base and
+The offline evaluator requires a pre-existing full local checkpoint directory. If the candidate uses LoRA, export a
+merged checkpoint for this backend. A version-1 JSON manifest declares `split`, `tokenizer_path` (relative to the
+manifest or absolute), `max_new_tokens`, and `cases`. Each row carries the model-visible `prompt` and scorer-only
+`case`, `decision_class` and `variant_group_id`. The evaluator supplies the pinned system message and output
+schema. Freeze the manifest, tokenizer and output cap before collecting model outputs. The output directory is new
+and outside the checkout. It holds the run receipt, separate raw-response and score JSONL ledgers joined by case
+ID and seed, and a summary emitted on completion.
+The generation loop and output contract can be tested without weights. Clean-checkout end-to-end execution on
+the pinned checkpoint remains a Gate 1b prerequisite. One invocation produces 240 x 3 = 720 completions. Running it once for the base and
 once for the trained model produces 240 x 3 x 2 = 1,440 completions. The command does not run the general-regression
 suite.
+
+Compare complete sealed ledgers offline with
+`python -m competition.evaluation.compare_shift_dispatch --manifest PATH --base-results DIR --candidate-results DIR`.
+The paired command requires identical evaluation pins and case-and-seed prompts and rejects incomplete or unscored
+evidence. The bound can qualify a candidate only if the frozen manifest records an approved independent cluster
+design with `independent_cluster_design: true`. The command reports only the task verdict.
+
+A backend-confirmed model timeout counts zero. The in-process local backend has a token cap and no wall-clock
+watchdog. A transport or runtime outage is logged unscored and aborts the run without a summary.
 
 ### General regression artifact
 
