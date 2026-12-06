@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from time import perf_counter
 
-from competition.evaluation.shift_dispatch_scorer import score_response
+from competition.evaluation.shift_dispatch_scorer import RequestOutcome, score_response
 
 SEEDS = (17, 43, 101)
 CLASSES = ("PERMITTED", "BLOCKED", "MATERIALLY_UNCERTAIN")
@@ -22,7 +22,11 @@ def _sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def _load_manifest(path):
+class ConfirmedModelTimeout(Exception):
+    """A generation deadline exceeded while the backend remains healthy."""
+
+
+def load_manifest(path):
     raw = path.read_bytes()
     manifest = json.loads(raw)
     if manifest.get("schema_version") != 1:
@@ -65,7 +69,17 @@ def _generate_rows(manifest, render, generate, raw_log, scored_log):
         text, input_ids = render(row["prompt"])
         for seed in SEEDS:
             start = perf_counter()
-            response, output_ids, complete = generate(input_ids, seed)
+            outcome = RequestOutcome.RESPONSE
+            outage = None
+            try:
+                response, output_ids, complete = generate(input_ids, seed)
+            except ConfirmedModelTimeout:
+                outcome = RequestOutcome.MODEL_TIMEOUT
+                response, output_ids, complete = None, [], False
+            except (RuntimeError, OSError) as error:
+                outcome = RequestOutcome.INFRASTRUCTURE_FAILURE
+                response, output_ids, complete = None, [], False
+                outage = error
             latency = perf_counter() - start
             identity = {"case_id": row["case"]["case_id"], "seed": seed}
             raw = {
@@ -78,17 +92,20 @@ def _generate_rows(manifest, render, generate, raw_log, scored_log):
                 "output_token_ids": output_ids,
                 "raw_response": response,
                 "latency_seconds": latency,
+                "request_outcome": outcome,
             }
             raw_log.write(json.dumps(raw) + "\n")
             raw_log.flush()
             scored = (
-                score_response(response, row["case"])
-                if complete
+                score_response(response, row["case"], request_outcome=outcome)
+                if complete or outcome != RequestOutcome.RESPONSE
                 else {"success": False, "stage": "TRUNCATED", "errors": ["generation hit the token limit"]}
             )
-            parsed = None if scored["stage"] in {"TRUNCATED", "JSON"} else json.loads(response)
+            parsed = None if response is None or scored["stage"] in {"TRUNCATED", "JSON"} else json.loads(response)
             scored_log.write(json.dumps({**identity, "parsed_response": parsed, **scored}) + "\n")
             scored_log.flush()
+            if outage is not None:
+                raise outage
             counts[row["decision_class"]] += int(scored["success"])
     return counts
 
@@ -165,7 +182,7 @@ def main(argv=None):
     checkout = ARTIFACTS.parents[1]
     if args.output_dir.resolve().is_relative_to(checkout):
         parser.error("--output-dir must be outside the checkout")
-    manifest, manifest_sha = _load_manifest(args.manifest)
+    manifest, manifest_sha = load_manifest(args.manifest)
     token_limit = manifest["max_new_tokens"]
     if type(token_limit) is not int or token_limit < 1:
         parser.error("manifest max_new_tokens must be a positive integer")
@@ -189,6 +206,9 @@ def main(argv=None):
         "tokenizer_sha256": pins["tokenizer_sha256"],
         "chat_template_sha256": pins["chat_template_sha256"],
         "system_message_sha256": _sha(system.encode("utf-8")),
+        "evaluator_sha256": _sha(Path(__file__).read_bytes()),
+        "scorer_sha256": _sha((ARTIFACTS / "shift_dispatch_scorer.py").read_bytes()),
+        "output_schema_sha256": _sha((ARTIFACTS / "shift_dispatch_output.schema.json").read_bytes()),
         "seeds": SEEDS,
         "temperature": 0.2,
         "top_p": 1.0,

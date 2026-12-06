@@ -94,16 +94,36 @@ def test_manifest_rejects_unbalanced_sealed_roster(tmp_path, rows):
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps({"schema_version": 1, "split": "sealed_run1", "cases": cases}))
     with pytest.raises(ValueError, match="expected 80 cases per class"):
-        cli._load_manifest(manifest)
+        cli.load_manifest(manifest)
 
 
-def test_transport_exception_leaves_summary_unavailable(rows):
+@pytest.mark.parametrize("error", [OSError("inference unavailable"), TimeoutError("transport timeout")])
+def test_transport_exception_leaves_summary_unavailable(rows, error):
     cases, _ = rows
-    log = io.StringIO()
+    raw_log, scored_log = io.StringIO(), io.StringIO()
 
     def fail(_tokens, _seed):
-        raise RuntimeError("inference unavailable")
+        raise error
 
-    with pytest.raises(RuntimeError, match="inference unavailable"):
-        cli._generate_rows({"cases": cases}, lambda value: (value, [1]), fail, log, io.StringIO())
-    assert log.getvalue() == ""
+    with pytest.raises(type(error), match=str(error)):
+        cli._generate_rows({"cases": cases}, lambda value: (value, [1]), fail, raw_log, scored_log)
+    assert json.loads(raw_log.getvalue())["request_outcome"] == "INFRASTRUCTURE_FAILURE"
+    score = json.loads(scored_log.getvalue())
+    assert score["stage"] == "INFRASTRUCTURE_FAILURE"
+    assert score["success"] is None
+
+
+def test_confirmed_model_timeout_counts_zero_and_continues(rows):
+    cases, answers = rows
+    raw_log, scored_log = io.StringIO(), io.StringIO()
+
+    def generate(_tokens, seed):
+        if seed == 17:
+            raise cli.ConfirmedModelTimeout
+        return answers[cases[0]["prompt"]], [2], True
+
+    counts = cli._generate_rows({"cases": cases[:1]}, lambda value: (value, [1]), generate, raw_log, scored_log)
+    scores = [json.loads(line) for line in scored_log.getvalue().splitlines()]
+    assert [(row["seed"], row["success"]) for row in scores] == [(17, False), (43, True), (101, True)]
+    assert scores[0]["stage"] == "MODEL_TIMEOUT"
+    assert counts["PERMITTED"] == 2

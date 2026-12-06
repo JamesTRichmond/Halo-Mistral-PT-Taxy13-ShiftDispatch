@@ -187,6 +187,15 @@ the pinned checkpoint remains a Gate 1b prerequisite. One invocation produces 24
 once for the trained model produces 240 x 3 x 2 = 1,440 completions. The command does not run the general-regression
 suite.
 
+Compare complete sealed ledgers offline with
+`python -m competition.evaluation.compare_shift_dispatch --manifest PATH --base-results DIR --candidate-results DIR`.
+The paired command requires identical evaluation pins and case-and-seed prompts and rejects incomplete or unscored
+evidence. The bound can qualify a candidate only if the frozen manifest records an approved independent cluster
+design with `independent_cluster_design: true`. The command reports only the task verdict.
+
+A backend-confirmed model timeout counts zero. The in-process local backend has a token cap and no wall-clock
+watchdog. A transport or runtime outage is logged unscored and aborts the run without a summary.
+
 ### General regression artifact
 
 | Category | Frozen final collection | Items | Headline scorer |
