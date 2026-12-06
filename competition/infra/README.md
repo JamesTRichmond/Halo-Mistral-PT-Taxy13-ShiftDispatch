@@ -32,3 +32,26 @@ for these logits. Compare complete parsed ShiftDispatch fixture actions against 
 and output token IDs, finish reasons, checkpoint hashes and engine logs. The parity smoke uses temperature zero.
 The Base-only dev probe requires the accepted 60-case dev manifest and uses the frozen temperature 0.2 and three
 seeds (180 completions). Both GPU probes await James's run authorization. The current status is PENDING_GPU_EXECUTION.
+
+## Owner launch commands
+
+From the repository root on the authenticated Mac, use a new local output directory outside the checkout for
+each command. These are separate launches. The H200 command runs B, validates the report, and then runs C in
+the same allocation. Runtime environments have outbound networking disabled. Image builds fetch public inputs.
+
+```bash
+modal run competition/infra/modal_mbpp_probe.py --output-dir /absolute/output/run-a
+modal run competition/infra/modal_h200_gate1b.py --output-dir /absolute/output/runs-b-c
+```
+
+Run A pins the Hugging Face sanitized MBPP commit and materializes its four splits in the image. It retains the
+immutable Modal image ID and reference manifest hash. A bubblewrap namespace creates each task's read-only
+root and bounded temporary filesystem. Unsupported namespace operations or invisible cgroup limits stop
+the run before executing any reference. A failed validator is written to the same evidence JSON.
+
+The H200 launcher keeps the Halo local PyTorch/Transformers/PEFT environment separate from the vLLM serving
+environment in one image. It captures two real calendar dates using different timezone scopes on that allocation,
+with the system date fixed in both renders. The raw-logit smoke compares eight fixed token IDs at the final
+prompt position with a declared 0.25 absolute tolerance. Run C reports per-family figures with overlapping
+membership and measures peak Torch allocation and reservation. A failure JSON identifies the stage if the
+remote run stops before a complete result. Neither launcher automatically retries a paid run.
