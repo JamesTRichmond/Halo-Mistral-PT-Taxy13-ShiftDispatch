@@ -69,10 +69,13 @@ The required top-level keys are `schema_version`, `case_id`, `decision`, `execut
 `REASSIGN_JOB`, `RESCHEDULE_JOB`, `HOLD_JOB` and `NO_CHANGE`. Constraint-family values are the seven names in the
 schema.
 
-An input contains catalogs of valid job, technician, evidence, approval and missing-fact IDs. An output ID outside
-the corresponding catalog fails. Approval IDs therefore come from the case instead of from a global list that might
+An input contains catalogs of valid job, technician, subject, evidence, approval and missing-fact IDs. An output ID outside
+the corresponding catalog fails. IDs use exact, case-sensitive matching without whitespace trimming.
+Approval IDs come from the case instead of from a global list that might
 invent an authority. A `REASSIGN_JOB` needs a technician and no proposed start. A `RESCHEDULE_JOB` needs an RFC 3339
-start. `HOLD_JOB` and `NO_CHANGE` take neither. Each action and blocker needs at least one evidence ID.
+start with seconds and an explicit offset. The scorer compares starts as UTC instants and preserves fractional
+precision. The scheduling profile excludes leap seconds and starts outside the representable UTC calendar.
+`HOLD_JOB` and `NO_CHANGE` take neither a technician nor a start. Each action and blocker needs at least one evidence ID.
 
 ### Gold contract
 
@@ -86,7 +89,13 @@ Each case has one or more accepted plans. An accepted plan declares:
 - permitted optional findings that do not change the plan;
 - a `variant_group_id`, split and seven-family coverage flags.
 
-The scorer canonicalizes object keys and array entries, but it does not rewrite meanings. A model passes one case
+In gold records, `evidence_ids` is the mandatory set on each relationship. The optional
+`permitted_evidence_ids` field is the full allowlist and defaults to the mandatory set. Gold
+`optional_findings` declares any additional entries by `blockers`, `required_approvals` or `missing_facts`.
+An optional entry has its own evidence requirements. Semantic identities exclude evidence arrays, so repeating
+one identity with a different citation list fails. Each response must match one complete accepted plan.
+
+The scorer canonicalizes object keys and array entries. A model passes one case
 only when all of these checks pass:
 
 1. The raw response parses and validates against the schema.
@@ -115,7 +124,8 @@ report each check, decision class and constraint family, but partial credit does
 | Unsupported action, missing evidence, invented authority or omitted required approval | 0 |
 | Evaluator or serving outage shown by the infrastructure health record | invalid run item; retry once with the same request ID, then stop the run rather than score it |
 
-The scorer records the raw response before parsing. A generation timeout is a model failure only after the same
+The evaluation harness records the raw response before parsing and supplies the transport classification.
+The scorer returns no numeric score for a classified infrastructure failure. A generation timeout is a model failure only after the same
 deadline has passed for prevalidated control requests and the endpoint health check remains good. An infrastructure
 timeout is not converted into model score zero. For the 3,968-item suite, permit one identical transport retry per verified infrastructure
 failure, at most ten retry attempts per checkpoint across the suite, with identical deadlines and eligibility for
