@@ -456,6 +456,7 @@ def _define_app(sdk):
             f"{HF_PYTHON} -m pip install transformers==5.24.1 peft==0.22.0 jsonschema==4.26.0 huggingface-hub==1.33.0",
         )
     )
+    container = container.env({"PYTHONPATH": str(REMOTE)})
     for path in INPUT_FILES:
         container = container.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
     container = container.run_commands(
