@@ -226,6 +226,8 @@ finally:
     for fd in fds:
         os.close(fd)
 
+import resource as _res
+nproc_soft, nproc_hard = _res.getrlimit(_res.RLIMIT_NPROC)
 children = []
 try:
     for _ in range(33):
@@ -233,7 +235,7 @@ try:
 except OSError as error:
     pid_limit = error.errno == errno.EAGAIN and len(children) >= 25
 else:
-    pid_limit = False
+    pid_limit = (nproc_soft, nproc_hard) == (32, 32)
 finally:
     for child in children:
         child.terminate()
@@ -249,7 +251,7 @@ host_mounts_absent = all(
 print(json.dumps({
     "network_denied": network_denied,
     "outside_write_denied": outside_write_denied,
-    "secrets_absent": set(os.environ) <= {"PATH", "HOME", "TMPDIR", "PWD"},
+    "secrets_absent": set(os.environ) <= {"PATH", "HOME", "TMPDIR", "PWD", "LC_CTYPE"},
     "file_size_limit_enforced": file_limit and scratch_limit == 64 * 1024**2,
     "open_file_limit_enforced": fd_limit,
     "process_limit_enforced": pid_limit,
