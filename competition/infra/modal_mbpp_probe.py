@@ -16,7 +16,8 @@ from time import monotonic
 
 from competition.infra.validate_mbpp_sandbox import REQUIRED_TRUE, validate
 
-ROOT = Path(__file__).resolve().parents[2]
+_resolved = Path(__file__).resolve()
+ROOT = _resolved.parents[2] if len(_resolved.parents) > 2 else _resolved.parent
 SNAPSHOT = "4bb6404fdc6cacfda99d4ac4205087b89d32030c"
 REFERENCES = Path("/opt/mbpp/references.json")
 REMOTE_SCRIPT = "/opt/shift/competition/infra/modal_mbpp_probe.py"

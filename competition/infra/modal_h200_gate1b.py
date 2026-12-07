@@ -440,7 +440,7 @@ def _entrypoint(output_dir: str):
 def _define_app(sdk):
     application = sdk.App("shiftdispatch-h200-gate1b")
     container = (
-        sdk.Image.from_registry(VLLM_IMAGE, add_python=None)
+        sdk.Image.from_registry(VLLM_IMAGE, add_python="3.12")
         .entrypoint([])
         .run_commands(
             "PY=$(command -v python3) && "
