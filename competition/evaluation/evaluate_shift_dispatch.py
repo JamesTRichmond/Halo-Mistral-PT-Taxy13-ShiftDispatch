@@ -110,7 +110,7 @@ def _generate_rows(manifest, render, generate, raw_log, scored_log):
     return counts
 
 
-def _backend(model_path, tokenizer_path, system_message, current_date, max_new_tokens):
+def _backend(model_path, tokenizer_path, system_message, current_date, max_new_tokens, *, use_shift_schema=True):
     """Load the optional local inference stack only when scoring a real checkpoint."""
     import torch  # noqa: PLC0415
     from transformers import AutoModelForImageTextToText, AutoTokenizer, GenerationConfig, set_seed  # noqa: PLC0415
@@ -136,11 +136,13 @@ def _backend(model_path, tokenizer_path, system_message, current_date, max_new_t
         eos_token_id=eos_id,
         pad_token_id=tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos_id,
     )
-    schema = (ARTIFACTS / "shift_dispatch_output.schema.json").read_text(encoding="utf-8")
+    if use_shift_schema:
+        schema = (ARTIFACTS / "shift_dispatch_output.schema.json").read_text(encoding="utf-8")
+        system_message = f"{system_message}\nOutput schema:\n{schema}"
 
     def render(prompt):
         messages = [
-            {"role": "system", "content": f"{system_message}\nOutput schema:\n{schema}"},
+            {"role": "system", "content": system_message},
             {"role": "user", "content": prompt},
         ]
         rendered = template.render(

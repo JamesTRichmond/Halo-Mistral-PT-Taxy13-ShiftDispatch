@@ -207,17 +207,18 @@ watchdog. A transport or runtime outage is logged unscored and aborts the run wi
 | Basic coding | Complete sanitized MBPP union, labeled as this project aggregate rather than a standard test-only result | 427 | One parsed Python solution passes every supplied test |
 
 Selection orders eligible stable IDs by SHA-256 of `20261204 || stable_id`. Store source revisions, selected IDs,
-licenses and file hashes. The separate planned command is:
+licenses and file hashes. The separate offline command is:
 
 ```bash
-python <planned-regression-evaluator> \
-  --model <model-or-endpoint> \
-  --manifest competition/evaluation/manifests/general-regression-v1.json \
+python -m competition.evaluation.evaluate_general_regression \
+  --model <prefetched-full-checkpoint-directory> \
+  --manifest <frozen-local-general-regression-manifest> \
   --seeds 17 43 101 \
   --output-dir <outside-repository-directory>
 ```
 
-Gate 1b must implement this command. Evidence consists of the pinned manifest, scorer revisions, rendered prompts,
+See [Offline general regression](evaluation/GENERAL_REGRESSION.md) for materialization, runtime pins and paired analysis.
+Evidence consists of the pinned manifest, scorer revisions, rendered prompts,
 raw and parsed responses, per-item results, aggregate JSON, confidence-bound report and environment manifest. The final
 general suite has 3,968 items, 11,904 completions per model and 23,808 for base versus trained.
 
