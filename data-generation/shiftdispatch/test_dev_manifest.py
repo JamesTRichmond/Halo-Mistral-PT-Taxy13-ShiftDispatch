@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -21,6 +22,21 @@ FAMILIES = {
     "PARTS_AVAILABILITY",
     "SUPERSEDED_EVIDENCE",
 }
+PROMPT_ID_FIELDS = {"job_id", "technician_id", "subject_id", "approval_id", "fact_id", "evidence_ids"}
+
+
+def test_prompt_prints_every_gold_id():
+    manifest = json.loads((DATA / "dev_manifest.json").read_bytes())
+    for row in manifest["cases"]:
+        for plan in row["case"]["accepted_plans"]:
+            for entry in (*plan["actions"], *plan["blockers"], *plan["required_approvals"], *plan["missing_facts"]):
+                for field in entry.keys() & PROMPT_ID_FIELDS:
+                    value = entry[field]
+                    if value is None:
+                        continue
+                    for identifier in value if isinstance(value, list) else [value]:
+                        token = rf"(?<![a-zA-Z0-9_-]){re.escape(identifier)}(?![a-zA-Z0-9_-])"
+                        assert re.search(token, row["prompt"]), (row["id"], field, identifier)
 
 
 def test_dev_roster_matches_sources_scorer_and_leakage_schema():
