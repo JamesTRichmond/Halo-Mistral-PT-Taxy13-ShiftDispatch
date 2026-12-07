@@ -8,6 +8,7 @@ import subprocess
 import sys
 from collections import Counter
 from datetime import date
+from importlib.metadata import version
 from pathlib import Path
 from time import monotonic
 
@@ -29,6 +30,7 @@ TOKEN_IDS = [0, 1, 2, 9, 32, 127, 1000, 10000]
 ABS_TOLERANCE = 0.25
 DATE_SCOPES = ("Pacific/Kiritimati", "Etc/GMT+12")
 DEV = Path("data-generation/shiftdispatch/dev_manifest.json")
+PREFETCH = Path("competition/infra/prefetch_h200_snapshot.py")
 INPUT_FILES = (
     Path("competition/infra/modal_h200_gate1b.py"),
     Path("competition/infra/validate_vllm_parity.py"),
@@ -88,16 +90,7 @@ def _tokenizer_pins(snapshot, root):
     return pins
 
 
-def _prefetch():
-    from huggingface_hub import snapshot_download  # noqa: PLC0415
-
-    snapshot_download(
-        MODEL_ID,
-        revision=MODEL_REVISION,
-        local_dir=STORE,
-        token=False,
-        allow_patterns=["*.safetensors", "*.json", "*.jinja", "tekken*", "*.tiktoken", "*.model"],
-    )
+def _stage_tokenizer():
     _tokenizer_pins(STORE, REMOTE)
     # The staging link exists only inside the remote container.
     tokenizer = REMOTE / "local-artifacts/ministral-tokenizer"
@@ -136,7 +129,9 @@ def _render(snapshot, root):
     return {
         "host_date": date.today().isoformat(),
         "host_timezone": os.environ.get("TZ"),
+        "transformers_version": version("transformers"),
         "current_date": pins["current_date"],
+        "prompt_text": rendered,
         "prompt_sha256": _digest(rendered.encode()),
         "token_ids": tokenizer.encode(rendered, add_special_tokens=False),
     }
@@ -180,8 +175,8 @@ def _local_adapter(snapshot, request, adapter, merged):
     for asset in snapshot.iterdir():
         if (
             asset.is_file()
-            and asset.suffix in {'.json', '.jinja', '.model', '.tiktoken'}
-            and not asset.name.startswith('model.safetensors')
+            and asset.suffix in {".json", ".jinja", ".model", ".tiktoken"}
+            and not asset.name.startswith("model.safetensors")
         ):
             target = merged / asset.name
             if not target.exists():
@@ -206,6 +201,11 @@ def _serve(model, request, adapter):
     engine = LLM(
         model=str(model),
         tokenizer=str(STORE),
+        # Both sides serve the same HF composite and the same text-only fixture.
+        config_format="hf",
+        load_format="safetensors",
+        tokenizer_mode="hf",
+        limit_mm_per_prompt={"image": 0},
         trust_remote_code=False,
         dtype="bfloat16",
         enable_lora=adapter is not None,
@@ -216,6 +216,18 @@ def _serve(model, request, adapter):
         max_model_len=len(ids) + 2048,
         gpu_memory_utilization=0.75,
     )
+    model_config = engine.llm_engine.model_config
+    if model_config.hf_config.architectures != ["Mistral3ForConditionalGeneration"]:
+        raise ValueError("serving resolved a different architecture from the HF composite")
+    if model_config.supports_multimodal_inputs:
+        raise ValueError("the dispatch serving probe unexpectedly accepts image inputs")
+    rendered = request["prompt_text"]
+    tokenizer = engine.get_tokenizer()
+    if (
+        _digest(rendered.encode()) != request["prompt_sha256"]
+        or tokenizer.encode(rendered, add_special_tokens=False) != ids
+    ):
+        raise ValueError("serving tokenizer differs from the pinned HF fixture")
     lora = LoRARequest("language-probe", 1, str(adapter)) if adapter else None
     prompt = TokensPrompt(prompt_token_ids=ids)
     sampled = engine.generate(
@@ -239,6 +251,9 @@ def _serve(model, request, adapter):
         "input_token_ids": list(generated.prompt_token_ids),
         "output_token_ids": list(answer.token_ids),
         "finish_reason": answer.finish_reason,
+        "serving_architecture": model_config.hf_config.architectures[0],
+        "transformers_version": version("transformers"),
+        "tokenizer_class": type(tokenizer).__name__,
         "raw_response": answer.text,
         "logits": [raw[token].logprob for token in TOKEN_IDS],
     }
@@ -358,7 +373,6 @@ def _summarize_dev(manifest, scored, summary, profile):
 
 def _dev(output):
     import torch  # noqa: PLC0415
-
     from competition.evaluation.evaluate_shift_dispatch import main as evaluate  # noqa: PLC0415
 
     torch.cuda.reset_peak_memory_stats()
@@ -427,9 +441,14 @@ def _entrypoint(output_dir: str):
     if dest.is_relative_to(ROOT):
         raise ValueError("output directory must be outside the checkout")
     subprocess.run(
-        ["git", "ls-files", "--error-unmatch", *INPUT_FILES], cwd=ROOT, check=True, stdout=subprocess.DEVNULL
+        ["git", "ls-files", "--error-unmatch", PREFETCH, *INPUT_FILES], cwd=ROOT, check=True, stdout=subprocess.DEVNULL
     )
-    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *INPUT_FILES], cwd=ROOT, check=False).returncode != 0:
+    if (
+        subprocess.run(
+            ["git", "diff", "--quiet", "HEAD", "--", PREFETCH, *INPUT_FILES], cwd=ROOT, check=False
+        ).returncode
+        != 0
+    ):
         raise ValueError("commit changes to the H200 launch inputs before launching")
     if dest.exists():
         raise FileExistsError(f"output directory already exists: {dest}")
@@ -466,11 +485,15 @@ def _define_app(sdk):
             f"{HF_PYTHON} -m pip install transformers==5.24.1 peft==0.22.0 jsonschema==4.26.0 huggingface-hub==1.33.0",
         )
     )
-    container = container.env({"PYTHONPATH": str(REMOTE)})
+    container = (
+        container.add_local_file(ROOT / PREFETCH, str(REMOTE / PREFETCH), copy=True)
+        .run_commands(f"{VLLM_PYTHON} {REMOTE / PREFETCH} {MODEL_ID} {MODEL_REVISION} {STORE}")
+        .env({"PYTHONPATH": str(REMOTE)})
+    )
     for path in INPUT_FILES:
         container = container.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
     container = container.run_commands(
-        f"PYTHONPATH={REMOTE} {VLLM_PYTHON} -m competition.infra.modal_h200_gate1b --worker prefetch"
+        f"PYTHONPATH={REMOTE} {VLLM_PYTHON} -m competition.infra.modal_h200_gate1b --worker stage-tokenizer"
     )
     remote = application.function(
         image=container,
@@ -486,12 +509,12 @@ def _define_app(sdk):
 
 def _worker():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--worker", choices=("prefetch", "render", "adapter", "serve", "dev"), required=True)
+    parser.add_argument("--worker", choices=("stage-tokenizer", "render", "adapter", "serve", "dev"), required=True)
     parser.add_argument("--result", type=Path, required=False)
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
-    if args.worker == "prefetch":
-        _prefetch()
+    if args.worker == "stage-tokenizer":
+        _stage_tokenizer()
         return
     if args.result is None:
         parser.error("--result is required for this worker stage")

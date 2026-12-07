@@ -3,12 +3,16 @@
 import hashlib
 import inspect
 import json
+import sys
+from fnmatch import fnmatchcase
 from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import pytest
 
 from competition.infra import modal_h200_gate1b as h200
 from competition.infra import modal_mbpp_probe as mbpp
+from competition.infra import prefetch_h200_snapshot
 
 
 def test_cli_accepts_only_the_requested_output_parameter():
@@ -17,6 +21,86 @@ def test_cli_accepts_only_the_requested_output_parameter():
         assert parameter.name == "output_dir"
         assert parameter.annotation is str
         assert parameter.default is inspect.Parameter.empty
+
+
+def test_h200_snapshot_layer_precedes_launcher_and_manifest():
+    sdk = Mock()
+    image = sdk.Image.from_registry.return_value
+    for method in (image.entrypoint, image.run_commands, image.add_local_file, image.env):
+        method.return_value = image
+    h200._define_app(sdk)
+    expected_download = call.run_commands(
+        f"{h200.VLLM_PYTHON} {h200.REMOTE / h200.PREFETCH} {h200.MODEL_ID} {h200.MODEL_REVISION} {h200.STORE}"
+    )
+    calls = image.method_calls
+    split = calls.index(expected_download)
+    early_copies = [step for step in calls[:split] if step[0] == "add_local_file"]
+    assert early_copies == [
+        call.add_local_file(h200.ROOT / h200.PREFETCH, str(h200.REMOTE / h200.PREFETCH), copy=True)
+    ]
+    late_copies = [step.args[0] for step in calls[split + 1 :] if step[0] == "add_local_file"]
+    assert late_copies == [h200.ROOT / path for path in h200.INPUT_FILES]
+    assert calls[-1] == call.run_commands(
+        f"PYTHONPATH={h200.REMOTE} {h200.VLLM_PYTHON} -m competition.infra.modal_h200_gate1b --worker stage-tokenizer"
+    )
+
+
+def test_h200_snapshot_contains_only_hf_weights_and_required_assets(monkeypatch):
+    download = Mock()
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(snapshot_download=download))
+    prefetch_h200_snapshot.main(h200.MODEL_ID, h200.MODEL_REVISION, h200.STORE)
+    args, kwargs = download.call_args
+    assert args == (h200.MODEL_ID,)
+    assert kwargs["revision"] == h200.MODEL_REVISION and kwargs["local_dir"] == h200.STORE
+    assert kwargs["token"] is False
+    files = (
+        "config.json",
+        "model-00001-of-00004.safetensors",
+        "model.safetensors.index.json",
+        "processor_config.json",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "chat_template.jinja",
+        "generation_config.json",
+    )
+    for name in (*files, "params.json", "consolidated.safetensors", "tekken.json"):
+        assert any(fnmatchcase(name, pattern) for pattern in kwargs["allow_patterns"]) == (name in files)
+
+
+@pytest.mark.parametrize("with_adapter", [True, False])
+def test_serving_uses_one_hf_architecture_for_text_parity(tmp_path, monkeypatch, with_adapter):
+    ids = [1, 42]
+    request = {"prompt_text": "fixture", "prompt_sha256": h200._digest(b"fixture"), "token_ids": ids}
+    llm = Mock()
+    engine = llm.return_value
+    engine.llm_engine.model_config.hf_config.architectures = ["Mistral3ForConditionalGeneration"]
+    engine.llm_engine.model_config.supports_multimodal_inputs = False
+    engine.get_tokenizer.return_value.encode.return_value = ids
+    logits = {token: SimpleNamespace(logprob=0.5) for token in h200.TOKEN_IDS}
+    answer = SimpleNamespace(token_ids=[7], finish_reason="stop", text="{}", logprobs=[logits])
+    engine.generate.return_value = [SimpleNamespace(prompt_token_ids=ids, outputs=[answer])]
+    monkeypatch.setitem(
+        sys.modules, "vllm", SimpleNamespace(__version__=h200.VLLM_VERSION, LLM=llm, SamplingParams=dict)
+    )
+    monkeypatch.setitem(sys.modules, "vllm.inputs", SimpleNamespace(TokensPrompt=dict))
+    monkeypatch.setitem(sys.modules, "vllm.lora.request", SimpleNamespace(LoRARequest=Mock()))
+    monkeypatch.setattr(h200, "version", lambda _: "test")
+    model = h200.STORE if with_adapter else tmp_path / "merged"
+    adapter = tmp_path / "adapter" if with_adapter else None
+    row = h200._serve(model, request, adapter)
+    opts = llm.call_args.kwargs
+    assert (opts["config_format"], opts["load_format"], opts["tokenizer_mode"]) == ("hf", "safetensors", "hf")
+    assert opts["limit_mm_per_prompt"] == {"image": 0}
+    assert (opts["model"], opts["tokenizer"], opts["enable_lora"]) == (str(model), str(h200.STORE), with_adapter)
+    assert row["input_token_ids"] == ids and row["logits"] == [0.5] * len(h200.TOKEN_IDS)
+    assert row["serving_architecture"] == "Mistral3ForConditionalGeneration"
+    engine.get_tokenizer.return_value.encode.assert_called_once_with("fixture", add_special_tokens=False)
+    engine.get_tokenizer.return_value.encode.return_value = [999]
+    engine.generate.reset_mock()
+    with pytest.raises(ValueError, match="serving tokenizer"):
+        h200._serve(model, request, adapter)
+    engine.generate.assert_not_called()
 
 
 def test_output_path_rejects_checkout_before_launch(tmp_path, monkeypatch):
