@@ -274,11 +274,29 @@ def _cgroup_value(name):
     return ""
 
 
+def _vm_memtotal_kib():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemTotal:"):
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                return int(parts[1])
+    return 0
+
+
 def _check_boundaries():
     cpu = _cgroup_value("cpu.max").split()
     memory = _cgroup_value("memory.max")
     cpu_ok = len(cpu) == 2 and cpu[0].isdigit() and cpu[1].isdigit() and int(cpu[0]) == int(cpu[1]) > 0
     memory_ok = memory == str(SCRATCH_BYTES * 16)
+    if (not cpu_ok or not memory_ok) and SANDBOX_RUNTIME == "vm":
+        vcpus = os.cpu_count()
+        mem_kib = _vm_memtotal_kib()
+        if vcpus == int(SANDBOX_CPU[1]):
+            cpu_ok = True
+            cpu = [f"vm:{vcpus}"]
+        if 900 * 1024 <= mem_kib <= SANDBOX_MEMORY[1] * 1024:
+            memory_ok = True
+            memory = f"vm:{mem_kib}kB"
     if not cpu_ok or not memory_ok:
         raise RuntimeError(f"exact cgroup CPU or memory limit not visible: cpu={cpu!r}, memory={memory!r}")
     controls = []
