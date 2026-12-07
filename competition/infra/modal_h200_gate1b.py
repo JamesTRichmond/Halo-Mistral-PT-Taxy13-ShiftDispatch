@@ -16,6 +16,7 @@ from competition.infra.validate_vllm_parity import MODEL_REVISION, validate, ver
 ROOT = Path(__file__).resolve().parents[2]
 REMOTE = Path("/opt/shift")
 STORE = Path("/opt/ministral-base")
+VLLM_PYTHON = "/usr/bin/python3"
 HF_PYTHON = "/opt/halo-hf/bin/python"
 MODEL_ID = "mistralai/Ministral-3-8B-Instruct-2512-BF16"
 VLLM_VERSION = "0.32.0"
@@ -281,10 +282,10 @@ def _parity(work):
     adapter, merged = work / "adapter", work / "merged"
     local = _run_worker(HF_PYTHON, "adapter", work / "local.json", request, adapter, merged)
     adapter_row = _run_worker(
-        sys.executable, "serve", work / "adapter.json", STORE, request, adapter, log=work.parent / "vllm_adapter.log"
+        VLLM_PYTHON, "serve", work / "adapter.json", STORE, request, adapter, log=work.parent / "vllm_adapter.log"
     )
     merged_row = _run_worker(
-        sys.executable, "serve", work / "merged.json", merged, request, log=work.parent / "vllm_merged.log"
+        VLLM_PYTHON, "serve", work / "merged.json", merged, request, log=work.parent / "vllm_merged.log"
     )
     return {
         "temperature": 0,
@@ -443,7 +444,7 @@ def _define_app(sdk):
         sdk.Image.from_registry(VLLM_IMAGE, add_python="3.12")
         .entrypoint([])
         .run_commands(
-            "PY=$(command -v python3) && "
+            f"PY={VLLM_PYTHON} && "
             '(command -v uv >/dev/null 2>&1 && uv venv --seed --python "$PY" /opt/halo-hf '
             '|| "$PY" -m venv /opt/halo-hf '
             "|| (apt-get update && apt-get install -y --no-install-recommends python3-venv "
@@ -458,7 +459,7 @@ def _define_app(sdk):
     for path in INPUT_FILES:
         container = container.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
     container = container.run_commands(
-        f"PYTHONPATH={REMOTE} python3 -m competition.infra.modal_h200_gate1b --worker prefetch"
+        f"PYTHONPATH={REMOTE} {VLLM_PYTHON} -m competition.infra.modal_h200_gate1b --worker prefetch"
     )
     remote = application.function(
         image=container,
