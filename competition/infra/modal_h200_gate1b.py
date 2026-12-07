@@ -177,6 +177,15 @@ def _local_adapter(snapshot, request, adapter, merged):
         logits = model(input_ids=tensor, attention_mask=torch.ones_like(tensor), use_cache=False).logits
         local = logits[0, -1, TOKEN_IDS].float().tolist()
     model.merge_and_unload(safe_merge=True).save_pretrained(merged, safe_serialization=True)
+    for asset in snapshot.iterdir():
+        if (
+            asset.is_file()
+            and asset.suffix in {'.json', '.jinja', '.model', '.tiktoken'}
+            and not asset.name.startswith('model.safetensors')
+        ):
+            target = merged / asset.name
+            if not target.exists():
+                target.write_bytes(asset.read_bytes())
     return {
         "module_names": inventory,
         "local_logits": local,
