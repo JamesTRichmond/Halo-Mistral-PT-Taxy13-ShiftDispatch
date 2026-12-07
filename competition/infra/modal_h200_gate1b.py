@@ -420,11 +420,13 @@ def _entrypoint(output_dir: str):
     )
     if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *INPUT_FILES], cwd=ROOT, check=False).returncode != 0:
         raise ValueError("commit changes to the H200 launch inputs before launching")
-    dest.mkdir(parents=True, exist_ok=False)
+    if dest.exists():
+        raise FileExistsError(f"output directory already exists: {dest}")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     outputs = run_h200.remote(revision)
     if not outputs.keys() <= ARTIFACTS:
         raise ValueError("unexpected remote result filename")
+    dest.mkdir(parents=True, exist_ok=False)
     for name, content in outputs.items():
         (dest / name).write_bytes(content)
     if "gate1b_failure.json" in outputs:
@@ -441,7 +443,13 @@ def _define_app(sdk):
         sdk.Image.from_registry(VLLM_IMAGE, add_python=None)
         .entrypoint([])
         .run_commands(
-            "python -m venv /opt/halo-hf",
+            "PY=$(command -v python3) && "
+            '(command -v uv >/dev/null 2>&1 && uv venv --seed --python "$PY" /opt/halo-hf '
+            '|| "$PY" -m venv /opt/halo-hf '
+            "|| (apt-get update && apt-get install -y --no-install-recommends python3-venv "
+            '&& "$PY" -m venv /opt/halo-hf)) '
+            "&& /opt/halo-hf/bin/python -m pip --version "
+            '&& "$PY" -c "import vllm, huggingface_hub"',
             f"{HF_PYTHON} -m pip install --index-url https://download.pytorch.org/whl/cu130 "
             "torch==2.11.0+cu130 torchvision==0.26.0+cu130",
             f"{HF_PYTHON} -m pip install transformers==5.24.1 peft==0.22.0 jsonschema==4.26.0 huggingface-hub==1.33.0",

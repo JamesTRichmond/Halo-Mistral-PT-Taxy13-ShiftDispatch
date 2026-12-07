@@ -3,6 +3,7 @@
 import hashlib
 import inspect
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -99,3 +100,55 @@ def test_dev_report_joins_seeds_and_families():
     assert h200._prompt_fixture(h200.ROOT)[1][0]["technician_id"] == "MORGAN"
     with pytest.raises(ValueError, match="duplicate"):
         h200._summarize_dev(manifest, [*records[:-1], records[0]], summary, {})
+
+
+def test_mbpp_entrypoint_builds_image_instead_of_hydrating(tmp_path, monkeypatch):
+    built = SimpleNamespace(object_id="im-built-123")
+    controls = {
+        **dict.fromkeys(mbpp.REQUIRED_TRUE, True),
+        "image_digest": built.object_id,
+        "launcher_revision": "deadbeef",
+        "captured_utc": "2026-12-07T00:00:00Z",
+        "reference_manifest_sha256": "a" * 64,
+        "mount_isolation": {"host_mounts_absent": True, "root_read_only": True, "scratch_isolated_per_task": True},
+        "reference_solutions_passed": {"tested": 427, "passed": 427},
+    }
+    captured = {}
+
+    class FakeImage:
+        def hydrate(self):
+            raise AssertionError("hydrate() must not be called on unbuilt Sandbox image")
+
+        def build(self, application):
+            captured["built_app"] = application
+            return built
+
+    class FakeSandbox:
+        stdout = SimpleNamespace(read=lambda: json.dumps(controls))
+        stderr = SimpleNamespace(read=lambda: "")
+
+        def wait(self):
+            captured["waited"] = True
+
+        def terminate(self):
+            captured["terminated"] = True
+
+    def fake_create(*args, **kwargs):
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        return FakeSandbox()
+
+    fake_app = object()
+    monkeypatch.setattr(mbpp, "app", fake_app, raising=False)
+    monkeypatch.setattr(mbpp, "image", FakeImage(), raising=False)
+    monkeypatch.setattr(mbpp, "modal", SimpleNamespace(Sandbox=SimpleNamespace(create=fake_create)))
+    monkeypatch.setattr(mbpp.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0))
+    monkeypatch.setattr(mbpp.subprocess, "check_output", lambda *a, **k: "deadbeef\n")
+
+    out = tmp_path / "run-a-out"
+    mbpp._entrypoint(str(out))
+    assert captured["built_app"] is fake_app
+    assert captured["kwargs"]["image"] is built
+    assert built.object_id in captured["args"]
+    assert captured["waited"] and captured["terminated"]
+    assert (out / "mbpp_sandbox_evidence.json").is_file()

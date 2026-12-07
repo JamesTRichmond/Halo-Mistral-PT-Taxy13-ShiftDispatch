@@ -367,17 +367,18 @@ def _entrypoint(output_dir: str):
     subprocess.run(["git", "ls-files", "--error-unmatch", *inputs], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *inputs], cwd=ROOT, check=False).returncode != 0:
         raise ValueError("commit changes to the Run A launch inputs before launching")
-    output.mkdir(parents=True, exist_ok=False)
+    if output.exists():
+        raise FileExistsError(f"output directory already exists: {output}")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    image.hydrate()
+    built = image.build(app)
     sandbox = modal.Sandbox.create(
         "python",
         "-m",
         "competition.infra.modal_mbpp_probe",
-        image.object_id,
+        built.object_id,
         revision,
         app=app,
-        image=image,
+        image=built,
         cpu=SANDBOX_CPU,
         memory=SANDBOX_MEMORY,
         runtime=SANDBOX_RUNTIME,
@@ -390,10 +391,14 @@ def _entrypoint(output_dir: str):
     )
     try:
         raw = sandbox.stdout.read()
+        stderr = sandbox.stderr.read()
         sandbox.wait()
     finally:
         sandbox.terminate()
+    if not raw.strip():
+        raise RuntimeError(f"Run A sandbox produced no JSON output: {stderr[-2000:]}")
     evidence = json.loads(raw)
+    output.mkdir(parents=True, exist_ok=False)
     path = output / "mbpp_sandbox_evidence.json"
     path.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     if "error" in evidence:
