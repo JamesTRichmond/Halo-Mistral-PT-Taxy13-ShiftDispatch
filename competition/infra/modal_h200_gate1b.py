@@ -13,8 +13,9 @@ from time import monotonic
 
 from competition.infra.validate_vllm_parity import MODEL_REVISION, validate, verify_lora_modules, verify_prompt_dates
 
-ROOT = Path(__file__).resolve().parents[2]
 REMOTE = Path("/opt/shift")
+_resolved = Path(__file__).resolve()
+ROOT = _resolved.parents[2] if len(_resolved.parents) > 2 else REMOTE
 STORE = Path("/opt/ministral-base")
 VLLM_PYTHON = "/usr/bin/python3"
 HF_PYTHON = "/opt/halo-hf/bin/python"
