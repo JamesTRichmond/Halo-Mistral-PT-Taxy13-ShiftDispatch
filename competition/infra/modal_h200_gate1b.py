@@ -313,6 +313,7 @@ def _parity(work):
         VLLM_PYTHON, "serve", work / "merged.json", merged, request, log=work.parent / "vllm_merged.log"
     )
     return {
+        "parity_mode": "pre_sft",
         "temperature": 0,
         "current_date": dates[0]["current_date"],
         "model_revision": MODEL_REVISION,

@@ -63,8 +63,21 @@ def verify_prompt_dates(renders):
         raise ValueError("prompt token IDs differ across host dates")
 
 
-def _actions(response):
-    output = json.loads(response)
+FENCED_JSON = re.compile(r"^\s*```(?:json)?\s*\n(.*?)\n```\s*$", re.DOTALL)
+PARITY_MODES = ("strict", "pre_sft")
+
+
+def _parse_response(response, *, allow_fenced_json=False):
+    text = response
+    if allow_fenced_json:
+        match = FENCED_JSON.match(text)
+        if match is not None:
+            text = match.group(1)
+    return json.loads(text)
+
+
+def _actions(response, *, allow_fenced_json=False):
+    output = _parse_response(response, allow_fenced_json=allow_fenced_json)
     if output["execution_status"] != "NOT_EXECUTED" or not output["actions"]:
         raise ValueError("response is missing the ShiftDispatch recommendation")
     return _canonical_actions(output["actions"])
@@ -93,6 +106,9 @@ def _verify_logits(row, tolerance):
 
 
 def validate(evidence):
+    parity_mode = evidence.get("parity_mode", "strict")
+    if parity_mode not in PARITY_MODES:
+        raise ValueError(f"unsupported parity_mode: {parity_mode!r}")
     temperature = evidence.get("temperature")
     if type(temperature) is not int or temperature != 0:
         raise ValueError("parity smoke must use temperature zero")
@@ -127,15 +143,30 @@ def validate(evidence):
             raise ValueError("prompt bytes differ")
         if row["adapter"]["input_token_ids"] != row["merged"]["input_token_ids"]:
             raise ValueError("input token IDs differ")
-        if row["adapter"]["output_token_ids"] != row["merged"]["output_token_ids"]:
-            raise ValueError("output token IDs differ")
+        if parity_mode == "strict":
+            if row["adapter"]["output_token_ids"] != row["merged"]["output_token_ids"]:
+                raise ValueError("output token IDs differ")
         if row["adapter"]["finish_reason"] != row["merged"]["finish_reason"]:
             raise ValueError("finish reason differs")
-        if row["adapter"]["finish_reason"] != "stop" or not _positive_token_ids(row["adapter"]["output_token_ids"]):
+        if row["adapter"]["finish_reason"] != "stop" or any(
+            not _positive_token_ids(row[path]["output_token_ids"]) for path in ("adapter", "merged")
+        ):
             raise ValueError("parity requires complete generated tokens")
-        expected = _canonical_actions(row["expected_actions"])
-        if any(_actions(row[path]["raw_response"]) != expected for path in ("adapter", "merged")):
-            raise ValueError("parsed action differs from fixture gold")
+        if parity_mode == "strict":
+            expected = _canonical_actions(row["expected_actions"])
+            if any(_actions(row[path]["raw_response"]) != expected for path in ("adapter", "merged")):
+                raise ValueError("parsed action differs from fixture gold")
+        else:
+            parsed = {
+                path: _parse_response(row[path]["raw_response"], allow_fenced_json=True)
+                for path in ("adapter", "merged")
+            }
+            adapter_actions = _actions(row["adapter"]["raw_response"], allow_fenced_json=True)
+            merged_actions = _actions(row["merged"]["raw_response"], allow_fenced_json=True)
+            if parsed["adapter"].get("decision") != parsed["merged"].get("decision"):
+                raise ValueError("adapter and merged decisions differ")
+            if adapter_actions != merged_actions:
+                raise ValueError("adapter and merged parsed actions differ")
         _verify_logits(row, tolerance)
 
 

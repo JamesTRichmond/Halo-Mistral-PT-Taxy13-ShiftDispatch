@@ -121,3 +121,29 @@ def test_parity_rejects_wrong_fixture_action(parity_evidence):
     )
     with pytest.raises(ValueError, match="parsed action differs"):
         vllm.validate(parity_evidence)
+
+
+def test_parity_pre_sft_accepts_bf16_token_drift_and_fenced_matching_actions(parity_evidence):
+    parity_evidence["parity_mode"] = "pre_sft"
+    row = parity_evidence["rows"][0]
+    row["merged"]["output_token_ids"] = [4, 9, 10]
+    base_action = {**row["expected_actions"][0], "action_id": "NO_CHANGE"}
+    payload = json.dumps({"decision": "PERMITTED", "execution_status": "NOT_EXECUTED", "actions": [base_action]})
+    row["adapter"]["raw_response"] = f"```json\n{payload}\n```"
+    row["merged"]["raw_response"] = f"```json\n{payload}\n```"
+    vllm.validate(parity_evidence)
+
+
+def test_parity_pre_sft_rejects_divergent_serving_actions(parity_evidence):
+    parity_evidence["parity_mode"] = "pre_sft"
+    row = parity_evidence["rows"][0]
+    other = {**row["expected_actions"][0], "action_id": "NO_CHANGE"}
+    row["merged"]["raw_response"] = json.dumps({"execution_status": "NOT_EXECUTED", "actions": [other]})
+    with pytest.raises(ValueError, match="adapter and merged parsed actions differ"):
+        vllm.validate(parity_evidence)
+
+
+def test_parity_rejects_unknown_mode(parity_evidence):
+    parity_evidence["parity_mode"] = "bogus"
+    with pytest.raises(ValueError, match="unsupported parity_mode"):
+        vllm.validate(parity_evidence)
