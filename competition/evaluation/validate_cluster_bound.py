@@ -4,11 +4,19 @@ import sys
 
 import numpy as np
 
+CERTIFICATION_MARGIN = 0.015
+LOG_E_THRESHOLD = np.log(100.0)
+
+
+def cluster_log_factors(means, weights, max_weight, margin):
+    """Compute the frozen fixed-weight log e-factors for independent clusters."""
+    return np.log1p(0.90 * weights / max_weight * (margin - means) / (1 - margin))
+
 
 def main():
     rng = np.random.Generator(np.random.PCG64(20261205))
     trials = 50000
-    margin = 0.015
+    margin = CERTIFICATION_MARGIN
     min_coverage = 1.0
     max_se = 0.0
     sys.stdout.write("n scenario grouped coverage se pass fail inconclusive\n")
@@ -41,11 +49,11 @@ def main():
                     x = np.array([-scale, 0, scale])
                     observed += weight * scale * (counts[:, 2] - counts[:, 0])
                     for m, values in logs.items():
-                        values += (counts * np.log1p(0.90 * weight / maxw * (m - x) / (1 - m))).sum(axis=1)
-                coverage = np.mean(logs[truth] < np.log(100))
+                        values += (counts * cluster_log_factors(x, weight, maxw, m)).sum(axis=1)
+                coverage = np.mean(logs[truth] < LOG_E_THRESHOLD)
                 # Remove floating-point noise at exact equality on this discrete simulation grid.
                 veto = np.round(observed, 15) > 0.010
-                passed = ~veto & ~all_zero & (logs[margin] >= np.log(100))
+                passed = ~veto & ~all_zero & (logs[margin] >= LOG_E_THRESHOLD)
                 inconclusive = ~(passed | veto)
                 se = np.sqrt(coverage * (1 - coverage) / trials)
                 min_coverage = min(min_coverage, coverage)
