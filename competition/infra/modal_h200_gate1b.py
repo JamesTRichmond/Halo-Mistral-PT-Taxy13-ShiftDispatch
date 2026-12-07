@@ -457,7 +457,9 @@ def _define_app(sdk):
     )
     for path in INPUT_FILES:
         container = container.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
-    container = container.run_function(_prefetch)
+    container = container.run_commands(
+        f"PYTHONPATH={REMOTE} python3 -m competition.infra.modal_h200_gate1b --worker prefetch"
+    )
     remote = application.function(
         image=container,
         gpu=GPU,
@@ -472,10 +474,15 @@ def _define_app(sdk):
 
 def _worker():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--worker", choices=("render", "adapter", "serve", "dev"), required=True)
-    parser.add_argument("--result", type=Path, required=True)
+    parser.add_argument("--worker", choices=("prefetch", "render", "adapter", "serve", "dev"), required=True)
+    parser.add_argument("--result", type=Path, required=False)
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
+    if args.worker == "prefetch":
+        _prefetch()
+        return
+    if args.result is None:
+        parser.error("--result is required for this worker stage")
     if args.worker == "render":
         output = _render(STORE, REMOTE)
     elif args.worker == "adapter":

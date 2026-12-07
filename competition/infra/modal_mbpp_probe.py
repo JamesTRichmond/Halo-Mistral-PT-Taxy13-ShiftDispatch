@@ -413,12 +413,19 @@ def _define_app(sdk):
         sdk.Image.debian_slim(python_version="3.12")
         .apt_install("bubblewrap")
         .pip_install("datasets==4.8.4", "pytest==9.0.2")
-        .run_function(_build_references)
-    )
-    for name in ("modal_mbpp_probe.py", "validate_mbpp_sandbox.py"):
-        container = container.add_local_file(
-            ROOT / "competition/infra" / name, f"/opt/shift/competition/infra/{name}", copy=True
+        .env({"PYTHONPATH": "/opt/shift"})
+        .add_local_file(
+            ROOT / "competition/infra/validate_mbpp_sandbox.py",
+            "/opt/shift/competition/infra/validate_mbpp_sandbox.py",
+            copy=True,
         )
+        .run_function(_build_references)
+        .add_local_file(
+            ROOT / "competition/infra/modal_mbpp_probe.py",
+            "/opt/shift/competition/infra/modal_mbpp_probe.py",
+            copy=True,
+        )
+    )
     application.local_entrypoint()(_entrypoint)
     return application, container
 
