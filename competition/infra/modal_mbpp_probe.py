@@ -174,10 +174,42 @@ def _invoke(source, marker=None):
     return status, stdout, stderr, monotonic() - start, sorted(observed)
 
 
-_BOUNDARIES = r"""
+_PROCESS_LIMIT_PROBE = r"""
+def probe_process_limit():
+    configured = resource.getrlimit(resource.RLIMIT_NPROC)
+    children = []
+    spawn_errno = None
+    reader, writer = os.pipe()
+    try:
+        for _ in range(33):
+            # Keep every child alive until the parent closes the shared write end.
+            children.append(subprocess.Popen([sys.executable, "-c", "import os; os.read(0, 1)"], stdin=reader))
+    except OSError as error:
+        spawn_errno = error.errno
+    finally:
+        live = sum(child.poll() is None for child in children)
+        os.close(writer)
+        os.close(reader)
+        for child in children:
+            child.wait()
+    # The probing parent also counts toward a ceiling of 32.
+    enforced = spawn_errno == errno.EAGAIN and 25 <= live == len(children) <= 31
+    return enforced, {
+        "rlimit_nproc": list(configured),
+        "children_started": len(children),
+        "children_live": live,
+        "spawn_errno": spawn_errno,
+        "real_uid": os.getuid(),
+    }
+"""
+
+
+_BOUNDARIES = (
+    r"""
 import errno
 import json
 import os
+import resource
 import socket
 import subprocess
 import sys
@@ -226,21 +258,16 @@ finally:
     for fd in fds:
         os.close(fd)
 
-import resource as _res
-nproc_soft, nproc_hard = _res.getrlimit(_res.RLIMIT_NPROC)
-children = []
-try:
-    for _ in range(33):
-        children.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(9)"]))
-except OSError as error:
-    pid_limit = error.errno == errno.EAGAIN and len(children) >= 25
-else:
-    pid_limit = (nproc_soft, nproc_hard) == (32, 32)
-finally:
-    for child in children:
-        child.terminate()
-    for child in children:
-        child.wait()
+"""
+    + _PROCESS_LIMIT_PROBE
+    + r"""
+pid_limit, process_limit_diagnostics = probe_process_limit()
+with open("/proc/self/uid_map") as handle:
+    process_limit_diagnostics["uid_map"] = handle.read().strip()
+with open("/proc/self/status") as handle:
+    process_limit_diagnostics["cap_effective"] = next(
+        line.split()[1] for line in handle if line.startswith("CapEff:")
+    )
 
 with open("/proc/self/mountinfo") as handle:
     mountpoints = [line.split()[4] for line in handle]
@@ -255,6 +282,7 @@ print(json.dumps({
     "file_size_limit_enforced": file_limit and scratch_limit == 64 * 1024**2,
     "open_file_limit_enforced": fd_limit,
     "process_limit_enforced": pid_limit,
+    "process_limit_diagnostics": process_limit_diagnostics,
     "clean_task_directory": clean,
     "mount_isolation": {
         "host_mounts_absent": host_mounts_absent,
@@ -263,6 +291,7 @@ print(json.dumps({
     },
 }))
 """
+)
 
 
 def _cgroup_value(name):
@@ -325,6 +354,7 @@ def _check_boundaries():
         "symmetric_base_trained": controls[0] == controls[1],
         "cpu_max": cpu,
         "memory_max": memory,
+        "pids_max": _cgroup_value("pids.max"),
         "timeout_probe_seconds": elapsed,
         "timeout_observed_descendant_count": len(observed),
     }

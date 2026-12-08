@@ -1,5 +1,6 @@
 """Test launcher boundaries and evidence contracts without contacting Modal."""
 
+import errno
 import hashlib
 import inspect
 import json
@@ -141,6 +142,60 @@ def test_failed_boundary_never_executes_reference_code(reference_file, monkeypat
     evidence = mbpp._run_probe("im-fixture", "revision")
     assert evidence["reference_solutions_passed"] == {"tested": 0, "passed": 0}
     assert "cgroup not visible" in evidence["error"]
+
+
+@pytest.mark.parametrize(
+    ("starts", "exited", "enforced"), [(33, 0, False), (32, 0, False), (31, 1, False), (31, 0, True)]
+)
+def test_mbpp_process_limit_uses_concurrent_children(starts, exited, enforced, reference_file, monkeypatch):
+    children = [Mock() for _ in range(starts)]
+    for index, child in enumerate(children):
+        child.poll.return_value = 0 if index < exited else None
+    popen = Mock(side_effect=[*children, BlockingIOError(errno.EAGAIN, "process limit")])
+    resource = SimpleNamespace(RLIMIT_NPROC=6, getrlimit=Mock(return_value=(32, 32)))
+    fake_os = SimpleNamespace(pipe=lambda: (10, 11), close=Mock(), getuid=lambda: 65534)
+    namespace = {
+        "errno": errno,
+        "os": fake_os,
+        "resource": resource,
+        "subprocess": SimpleNamespace(Popen=popen),
+        "sys": sys,
+    }
+    exec(mbpp._PROCESS_LIMIT_PROBE, namespace)  # noqa: S102
+    result, diagnostics = namespace["probe_process_limit"]()
+    assert result is enforced
+    assert diagnostics["rlimit_nproc"] == [32, 32]
+    assert diagnostics["children_started"] == starts
+    assert diagnostics["children_live"] == starts - exited
+    assert popen.call_count == min(starts + 1, 33)
+    assert all(c.kwargs["stdin"] == 10 and "os.read(0, 1)" in c.args[0][-1] for c in popen.call_args_list)
+    assert fake_os.close.call_args_list == [call(11), call(10)]
+    assert all(child.wait.call_count == 1 for child in children)
+
+    evidence = {
+        **dict.fromkeys(mbpp.REQUIRED_TRUE, True),
+        "process_limit_enforced": result,
+        "process_limit_diagnostics": diagnostics,
+        "mount_isolation": {
+            "host_mounts_absent": True,
+            "root_read_only": True,
+            "scratch_isolated_per_task": True,
+        },
+    }
+    monkeypatch.setattr(mbpp, "_check_boundaries", lambda: evidence)
+    if not enforced:
+        invoke = Mock(side_effect=AssertionError("reference launched without process limit"))
+        monkeypatch.setattr(mbpp, "_invoke", invoke)
+        rejected = mbpp._run_probe("im-fixture", "revision")
+        assert rejected["error"] == "one or more sandbox boundaries failed"
+        assert rejected["process_limit_enforced"] is False
+        assert rejected["reference_solutions_passed"] == {"tested": 0, "passed": 0}
+        invoke.assert_not_called()
+        with pytest.raises(ValueError, match="process_limit_enforced"):
+            mbpp.validate({**rejected, "reference_solutions_passed": {"tested": 427, "passed": 427}})
+    else:
+        monkeypatch.setattr(mbpp, "_invoke", lambda _: ("pass", "", "", 0.01, []))
+        mbpp.validate(mbpp._run_probe("im-fixture", "revision"))
 
 
 def test_all_reference_records_are_wired_to_validator(reference_file, monkeypatch):
