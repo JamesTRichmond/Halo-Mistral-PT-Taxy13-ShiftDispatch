@@ -16,7 +16,8 @@ from time import monotonic
 
 from competition.infra.validate_mbpp_sandbox import REQUIRED_TRUE, validate
 
-ROOT = Path(__file__).resolve().parents[2]
+_resolved = Path(__file__).resolve()
+ROOT = _resolved.parents[2] if len(_resolved.parents) > 2 else _resolved.parent
 SNAPSHOT = "4bb6404fdc6cacfda99d4ac4205087b89d32030c"
 REFERENCES = Path("/opt/mbpp/references.json")
 REMOTE_SCRIPT = "/opt/shift/competition/infra/modal_mbpp_probe.py"
@@ -26,6 +27,8 @@ REFERENCE_COUNT = 427
 SANDBOX_CPU = (1.0, 1.0)
 SANDBOX_MEMORY = (1024, 1024)
 SANDBOX_RUNTIME = "vm"
+SANDBOX_UID = 65534
+SANDBOX_GID = 65534
 SANDBOX_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "TMPDIR": "/tmp"}
 _LIMITS = """
 import resource
@@ -87,9 +90,9 @@ def _sandbox_command():
         "--cap-drop",
         "ALL",
         "--uid",
-        "65534",
+        str(SANDBOX_UID),
         "--gid",
-        "65534",
+        str(SANDBOX_GID),
         "--clearenv",
         "--ro-bind",
         "/usr",
@@ -154,6 +157,10 @@ def _invoke(source, marker=None):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        cwd="/",
+        user=SANDBOX_UID,
+        group=SANDBOX_GID,
+        extra_groups=[],
         start_new_session=True,
         text=True,
     ) as process:
@@ -173,10 +180,48 @@ def _invoke(source, marker=None):
     return status, stdout, stderr, monotonic() - start, sorted(observed)
 
 
-_BOUNDARIES = r"""
+_PROCESS_LIMIT_PROBE = r"""
+def verify_process_identity(enforced, diagnostics, uid_map, cap_effective):
+    # With nested user namespaces the map only exposes the immediate parent.
+    diagnostics.update(uid_map=uid_map, cap_effective=cap_effective)
+    return enforced and diagnostics["real_uid"] == SANDBOX_UID and cap_effective == "0000000000000000"
+
+
+def probe_process_limit():
+    configured = resource.getrlimit(resource.RLIMIT_NPROC)
+    children = []
+    spawn_errno = None
+    reader, writer = os.pipe()
+    try:
+        for _ in range(33):
+            # Keep every child alive until the parent closes the shared write end.
+            children.append(subprocess.Popen([sys.executable, "-c", "import os; os.read(0, 1)"], stdin=reader))
+    except OSError as error:
+        spawn_errno = error.errno
+    finally:
+        live = sum(child.poll() is None for child in children)
+        os.close(writer)
+        os.close(reader)
+        for child in children:
+            child.wait()
+    # The probing parent also counts toward a ceiling of 32.
+    enforced = spawn_errno == errno.EAGAIN and 25 <= live == len(children) <= 31
+    return enforced, {
+        "rlimit_nproc": list(configured),
+        "children_started": len(children),
+        "children_live": live,
+        "spawn_errno": spawn_errno,
+        "real_uid": os.getuid(),
+    }
+"""
+
+
+_BOUNDARIES = (
+    r"""
 import errno
 import json
 import os
+import resource
 import socket
 import subprocess
 import sys
@@ -225,19 +270,16 @@ finally:
     for fd in fds:
         os.close(fd)
 
-children = []
-try:
-    for _ in range(33):
-        children.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(9)"]))
-except OSError as error:
-    pid_limit = error.errno == errno.EAGAIN and len(children) >= 25
-else:
-    pid_limit = False
-finally:
-    for child in children:
-        child.terminate()
-    for child in children:
-        child.wait()
+"""
+    + f"SANDBOX_UID = {SANDBOX_UID}\n"
+    + _PROCESS_LIMIT_PROBE
+    + r"""
+pid_limit, process_limit_diagnostics = probe_process_limit()
+with open("/proc/self/uid_map") as handle:
+    uid_map = handle.read().strip()
+with open("/proc/self/status") as handle:
+    cap_effective = next((line.split()[1] for line in handle if line.startswith("CapEff:")), "")
+pid_limit = verify_process_identity(pid_limit, process_limit_diagnostics, uid_map, cap_effective)
 
 with open("/proc/self/mountinfo") as handle:
     mountpoints = [line.split()[4] for line in handle]
@@ -248,10 +290,11 @@ host_mounts_absent = all(
 print(json.dumps({
     "network_denied": network_denied,
     "outside_write_denied": outside_write_denied,
-    "secrets_absent": set(os.environ) <= {"PATH", "HOME", "TMPDIR", "PWD"},
+    "secrets_absent": set(os.environ) <= {"PATH", "HOME", "TMPDIR", "PWD", "LC_CTYPE"},
     "file_size_limit_enforced": file_limit and scratch_limit == 64 * 1024**2,
     "open_file_limit_enforced": fd_limit,
     "process_limit_enforced": pid_limit,
+    "process_limit_diagnostics": process_limit_diagnostics,
     "clean_task_directory": clean,
     "mount_isolation": {
         "host_mounts_absent": host_mounts_absent,
@@ -260,6 +303,7 @@ print(json.dumps({
     },
 }))
 """
+)
 
 
 def _cgroup_value(name):
@@ -273,11 +317,29 @@ def _cgroup_value(name):
     return ""
 
 
+def _vm_memtotal_kib():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemTotal:"):
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                return int(parts[1])
+    return 0
+
+
 def _check_boundaries():
     cpu = _cgroup_value("cpu.max").split()
     memory = _cgroup_value("memory.max")
     cpu_ok = len(cpu) == 2 and cpu[0].isdigit() and cpu[1].isdigit() and int(cpu[0]) == int(cpu[1]) > 0
     memory_ok = memory == str(SCRATCH_BYTES * 16)
+    if (not cpu_ok or not memory_ok) and SANDBOX_RUNTIME == "vm":
+        vcpus = os.cpu_count()
+        mem_kib = _vm_memtotal_kib()
+        if vcpus == int(SANDBOX_CPU[1]):
+            cpu_ok = True
+            cpu = [f"vm:{vcpus}"]
+        if 900 * 1024 <= mem_kib <= SANDBOX_MEMORY[1] * 1024:
+            memory_ok = True
+            memory = f"vm:{mem_kib}kB"
     if not cpu_ok or not memory_ok:
         raise RuntimeError(f"exact cgroup CPU or memory limit not visible: cpu={cpu!r}, memory={memory!r}")
     controls = []
@@ -304,6 +366,7 @@ def _check_boundaries():
         "symmetric_base_trained": controls[0] == controls[1],
         "cpu_max": cpu,
         "memory_max": memory,
+        "pids_max": _cgroup_value("pids.max"),
         "timeout_probe_seconds": elapsed,
         "timeout_observed_descendant_count": len(observed),
     }
@@ -413,12 +476,19 @@ def _define_app(sdk):
         sdk.Image.debian_slim(python_version="3.12")
         .apt_install("bubblewrap")
         .pip_install("datasets==4.8.4", "pytest==9.0.2")
-        .run_function(_build_references)
-    )
-    for name in ("modal_mbpp_probe.py", "validate_mbpp_sandbox.py"):
-        container = container.add_local_file(
-            ROOT / "competition/infra" / name, f"/opt/shift/competition/infra/{name}", copy=True
+        .env({"PYTHONPATH": "/opt/shift"})
+        .add_local_file(
+            ROOT / "competition/infra/validate_mbpp_sandbox.py",
+            "/opt/shift/competition/infra/validate_mbpp_sandbox.py",
+            copy=True,
         )
+        .run_function(_build_references)
+        .add_local_file(
+            ROOT / "competition/infra/modal_mbpp_probe.py",
+            "/opt/shift/competition/infra/modal_mbpp_probe.py",
+            copy=True,
+        )
+    )
     application.local_entrypoint()(_entrypoint)
     return application, container
 

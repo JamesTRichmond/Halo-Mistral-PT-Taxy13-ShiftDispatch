@@ -4,18 +4,28 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import uuid
 from collections import Counter
-from datetime import date
+from datetime import UTC, date, datetime
+from importlib.metadata import version
 from pathlib import Path
 from time import monotonic
 
-from competition.infra.validate_vllm_parity import MODEL_REVISION, validate, verify_lora_modules, verify_prompt_dates
+from competition.infra.validate_vllm_parity import (
+    MODEL_REVISION,
+    validate_pre_sft_smoke,
+    verify_lora_modules,
+    verify_prompt_dates,
+)
 
-ROOT = Path(__file__).resolve().parents[2]
 REMOTE = Path("/opt/shift")
+_resolved = Path(__file__).resolve()
+ROOT = _resolved.parents[2] if len(_resolved.parents) > 2 else REMOTE
 STORE = Path("/opt/ministral-base")
+VLLM_PYTHON = "/usr/bin/python3"
 HF_PYTHON = "/opt/halo-hf/bin/python"
 MODEL_ID = "mistralai/Ministral-3-8B-Instruct-2512-BF16"
 VLLM_VERSION = "0.32.0"
@@ -27,6 +37,7 @@ TOKEN_IDS = [0, 1, 2, 9, 32, 127, 1000, 10000]
 ABS_TOLERANCE = 0.25
 DATE_SCOPES = ("Pacific/Kiritimati", "Etc/GMT+12")
 DEV = Path("data-generation/shiftdispatch/dev_manifest.json")
+PREFETCH = Path("competition/infra/prefetch_h200_snapshot.py")
 INPUT_FILES = (
     Path("competition/infra/modal_h200_gate1b.py"),
     Path("competition/infra/validate_vllm_parity.py"),
@@ -53,6 +64,10 @@ ARTIFACTS = {
     "vllm_adapter.log",
     "vllm_merged.log",
 }
+ARTIFACT_VOLUME_NAME = "shiftdispatch-gate1b-artifacts"
+ARTIFACT_MOUNT = Path("/artifacts")
+ARTIFACT_MANIFEST = "artifact_manifest.json"
+artifact_volume = None
 
 
 def _digest(raw):
@@ -86,16 +101,7 @@ def _tokenizer_pins(snapshot, root):
     return pins
 
 
-def _prefetch():
-    from huggingface_hub import snapshot_download  # noqa: PLC0415
-
-    snapshot_download(
-        MODEL_ID,
-        revision=MODEL_REVISION,
-        local_dir=STORE,
-        token=False,
-        allow_patterns=["*.safetensors", "*.json", "*.jinja", "tekken*", "*.tiktoken", "*.model"],
-    )
+def _stage_tokenizer():
     _tokenizer_pins(STORE, REMOTE)
     # The staging link exists only inside the remote container.
     tokenizer = REMOTE / "local-artifacts/ministral-tokenizer"
@@ -134,7 +140,9 @@ def _render(snapshot, root):
     return {
         "host_date": date.today().isoformat(),
         "host_timezone": os.environ.get("TZ"),
+        "transformers_version": version("transformers"),
         "current_date": pins["current_date"],
+        "prompt_text": rendered,
         "prompt_sha256": _digest(rendered.encode()),
         "token_ids": tokenizer.encode(rendered, add_special_tokens=False),
     }
@@ -175,6 +183,15 @@ def _local_adapter(snapshot, request, adapter, merged):
         logits = model(input_ids=tensor, attention_mask=torch.ones_like(tensor), use_cache=False).logits
         local = logits[0, -1, TOKEN_IDS].float().tolist()
     model.merge_and_unload(safe_merge=True).save_pretrained(merged, safe_serialization=True)
+    for asset in snapshot.iterdir():
+        if (
+            asset.is_file()
+            and asset.suffix in {".json", ".jinja", ".model", ".tiktoken"}
+            and not asset.name.startswith("model.safetensors")
+        ):
+            target = merged / asset.name
+            if not target.exists():
+                target.write_bytes(asset.read_bytes())
     return {
         "module_names": inventory,
         "local_logits": local,
@@ -195,6 +212,11 @@ def _serve(model, request, adapter):
     engine = LLM(
         model=str(model),
         tokenizer=str(STORE),
+        # Both sides serve the same HF composite and the same text-only fixture.
+        config_format="hf",
+        load_format="safetensors",
+        tokenizer_mode="hf",
+        limit_mm_per_prompt={"image": 0},
         trust_remote_code=False,
         dtype="bfloat16",
         enable_lora=adapter is not None,
@@ -205,6 +227,18 @@ def _serve(model, request, adapter):
         max_model_len=len(ids) + 2048,
         gpu_memory_utilization=0.75,
     )
+    model_config = engine.llm_engine.model_config
+    if model_config.hf_config.architectures != ["Mistral3ForConditionalGeneration"]:
+        raise ValueError("serving resolved a different architecture from the HF composite")
+    if model_config.supports_multimodal_inputs:
+        raise ValueError("the dispatch serving probe unexpectedly accepts image inputs")
+    rendered = request["prompt_text"]
+    tokenizer = engine.get_tokenizer()
+    if (
+        _digest(rendered.encode()) != request["prompt_sha256"]
+        or tokenizer.encode(rendered, add_special_tokens=False) != ids
+    ):
+        raise ValueError("serving tokenizer differs from the pinned HF fixture")
     lora = LoRARequest("language-probe", 1, str(adapter)) if adapter else None
     prompt = TokensPrompt(prompt_token_ids=ids)
     sampled = engine.generate(
@@ -228,6 +262,9 @@ def _serve(model, request, adapter):
         "input_token_ids": list(generated.prompt_token_ids),
         "output_token_ids": list(answer.token_ids),
         "finish_reason": answer.finish_reason,
+        "serving_architecture": model_config.hf_config.architectures[0],
+        "transformers_version": version("transformers"),
+        "tokenizer_class": type(tokenizer).__name__,
         "raw_response": answer.text,
         "logits": [raw[token].logprob for token in TOKEN_IDS],
     }
@@ -281,12 +318,13 @@ def _parity(work):
     adapter, merged = work / "adapter", work / "merged"
     local = _run_worker(HF_PYTHON, "adapter", work / "local.json", request, adapter, merged)
     adapter_row = _run_worker(
-        sys.executable, "serve", work / "adapter.json", STORE, request, adapter, log=work.parent / "vllm_adapter.log"
+        VLLM_PYTHON, "serve", work / "adapter.json", STORE, request, adapter, log=work.parent / "vllm_adapter.log"
     )
     merged_row = _run_worker(
-        sys.executable, "serve", work / "merged.json", merged, request, log=work.parent / "vllm_merged.log"
+        VLLM_PYTHON, "serve", work / "merged.json", merged, request, log=work.parent / "vllm_merged.log"
     )
     return {
+        "parity_mode": "pre_sft",
         "temperature": 0,
         "current_date": dates[0]["current_date"],
         "model_revision": MODEL_REVISION,
@@ -379,9 +417,29 @@ def _dev(output):
     return _summarize_dev(_json(REMOTE / DEV), scored, _json(output / "summary.json"), profile)
 
 
-def _gpu(revision: str):
+def _new_run_id(revision: str) -> str:
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return f"{stamp}-{revision[:8]}-{uuid.uuid4().hex[:8]}"
+
+
+def _validate_run_id(run_id: str) -> str:
+    if not run_id or "/" in run_id or "\\" in run_id or run_id in {".", ".."}:
+        raise ValueError(f"invalid run_id: {run_id!r}")
+    return run_id
+
+
+def _read_volume_bytes(relpath: str) -> bytes:
+    if artifact_volume is None:
+        raise RuntimeError("artifact volume is not initialized")
+    return b"".join(artifact_volume.read_file(relpath))
+
+
+def _gpu(revision: str, run_id: str | None = None):
     import tempfile  # noqa: PLC0415
 
+    if artifact_volume is None:
+        raise RuntimeError("artifact volume is not initialized")
+    run_id = _validate_run_id(run_id or _new_run_id(revision))
     actual = subprocess.check_output(
         ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], text=True
     ).splitlines()
@@ -397,18 +455,36 @@ def _gpu(revision: str):
             parity = _parity(work)
             parity["launcher_revision"] = revision
             _save(root / "vllm_parity_evidence.json", parity)
-            validate(parity)
+            validate_pre_sft_smoke(parity)
             stage = "C"
             _run_worker(HF_PYTHON, "dev", root / "dev_headroom_report.json", results)
         except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as error:
             _save(root / "gate1b_failure.json", {"stage": stage, "error": str(error)})
-        outputs = {}
+        run_dir = ARTIFACT_MOUNT / "runs" / run_id
+        run_dir.mkdir(parents=True, exist_ok=False)
+        files = {}
         for directory in (results, root):
             if directory.exists():
-                for path in directory.iterdir():
+                for path in sorted(directory.iterdir()):
                     if path.name in ARTIFACTS and path.is_file():
-                        outputs[path.name] = path.read_bytes()
-        return outputs
+                        target = run_dir / path.name
+                        shutil.copy2(path, target)
+                        files[path.name] = {
+                            "size": target.stat().st_size,
+                            "sha256": _file_sha256(target),
+                        }
+        manifest = {
+            "run_id": run_id,
+            "revision": revision,
+            "files": files,
+        }
+        _save(run_dir / ARTIFACT_MANIFEST, manifest)
+        artifact_volume.commit()
+        return {
+            "run_id": run_id,
+            "revision": revision,
+            "manifest_relpath": f"runs/{run_id}/{ARTIFACT_MANIFEST}",
+        }
 
 
 def _entrypoint(output_dir: str):
@@ -416,16 +492,39 @@ def _entrypoint(output_dir: str):
     if dest.is_relative_to(ROOT):
         raise ValueError("output directory must be outside the checkout")
     subprocess.run(
-        ["git", "ls-files", "--error-unmatch", *INPUT_FILES], cwd=ROOT, check=True, stdout=subprocess.DEVNULL
+        ["git", "ls-files", "--error-unmatch", PREFETCH, *INPUT_FILES], cwd=ROOT, check=True, stdout=subprocess.DEVNULL
     )
-    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *INPUT_FILES], cwd=ROOT, check=False).returncode != 0:
+    if (
+        subprocess.run(
+            ["git", "diff", "--quiet", "HEAD", "--", PREFETCH, *INPUT_FILES], cwd=ROOT, check=False
+        ).returncode
+        != 0
+    ):
         raise ValueError("commit changes to the H200 launch inputs before launching")
     if dest.exists():
         raise FileExistsError(f"output directory already exists: {dest}")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    outputs = run_h200.remote(revision)
-    if not outputs.keys() <= ARTIFACTS:
+    recover = os.environ.get("SHIFTDISPATCH_RECOVER_RUN_ID", "").strip()
+    if recover:
+        run_id = _validate_run_id(recover)
+        receipt = {"run_id": run_id, "manifest_relpath": f"runs/{run_id}/{ARTIFACT_MANIFEST}"}
+    else:
+        run_id = _new_run_id(revision)
+        sys.stdout.write(f"H200_RUN_ID: {run_id}\n")
+        sys.stdout.flush()
+        receipt = run_h200.remote(revision, run_id)
+    manifest = json.loads(_read_volume_bytes(receipt["manifest_relpath"]))
+    if manifest.get("run_id") != receipt["run_id"]:
+        raise ValueError("artifact manifest run_id does not match receipt")
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not set(files) <= ARTIFACTS:
         raise ValueError("unexpected remote result filename")
+    outputs = {}
+    for name, meta in files.items():
+        content = _read_volume_bytes(f"runs/{receipt['run_id']}/{name}")
+        if len(content) != meta["size"] or _digest(content) != meta["sha256"]:
+            raise ValueError(f"artifact checksum mismatch for {name}")
+        outputs[name] = content
     dest.mkdir(parents=True, exist_ok=False)
     for name, content in outputs.items():
         (dest / name).write_bytes(content)
@@ -433,17 +532,19 @@ def _entrypoint(output_dir: str):
         raise RuntimeError(f"H200 gate stopped; see {dest / 'gate1b_failure.json'}")
     if outputs.keys() != ARTIFACTS - {"gate1b_failure.json"}:
         raise RuntimeError("incomplete H200 evidence")
-    validate(_json(dest / "vllm_parity_evidence.json"))
+    validate_pre_sft_smoke(_json(dest / "vllm_parity_evidence.json"))
     sys.stdout.write(f"RUNS_B_AND_C_COMPLETE: {dest}\n")
 
 
 def _define_app(sdk):
+    global artifact_volume
     application = sdk.App("shiftdispatch-h200-gate1b")
+    artifact_volume = sdk.Volume.from_name(ARTIFACT_VOLUME_NAME, create_if_missing=True)
     container = (
-        sdk.Image.from_registry(VLLM_IMAGE, add_python=None)
+        sdk.Image.from_registry(VLLM_IMAGE, add_python="3.12")
         .entrypoint([])
         .run_commands(
-            "PY=$(command -v python3) && "
+            f"PY={VLLM_PYTHON} && "
             '(command -v uv >/dev/null 2>&1 && uv venv --seed --python "$PY" /opt/halo-hf '
             '|| "$PY" -m venv /opt/halo-hf '
             "|| (apt-get update && apt-get install -y --no-install-recommends python3-venv "
@@ -455,14 +556,22 @@ def _define_app(sdk):
             f"{HF_PYTHON} -m pip install transformers==5.24.1 peft==0.22.0 jsonschema==4.26.0 huggingface-hub==1.33.0",
         )
     )
+    container = (
+        container.add_local_file(ROOT / PREFETCH, str(REMOTE / PREFETCH), copy=True)
+        .run_commands(f"{VLLM_PYTHON} {REMOTE / PREFETCH} {MODEL_ID} {MODEL_REVISION} {STORE}")
+        .env({"PYTHONPATH": str(REMOTE)})
+    )
     for path in INPUT_FILES:
         container = container.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
-    container = container.run_function(_prefetch)
+    container = container.run_commands(
+        f"PYTHONPATH={REMOTE} {VLLM_PYTHON} -m competition.infra.modal_h200_gate1b --worker stage-tokenizer"
+    )
     remote = application.function(
         image=container,
         gpu=GPU,
         memory=HOST_MEMORY_MIB,
         timeout=WALL_SECONDS,
+        volumes={str(ARTIFACT_MOUNT): artifact_volume},
         block_network=True,
         retries=0,
     )(_gpu)
@@ -472,10 +581,15 @@ def _define_app(sdk):
 
 def _worker():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--worker", choices=("render", "adapter", "serve", "dev"), required=True)
-    parser.add_argument("--result", type=Path, required=True)
+    parser.add_argument("--worker", choices=("stage-tokenizer", "render", "adapter", "serve", "dev"), required=True)
+    parser.add_argument("--result", type=Path, required=False)
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
+    if args.worker == "stage-tokenizer":
+        _stage_tokenizer()
+        return
+    if args.result is None:
+        parser.error("--result is required for this worker stage")
     if args.worker == "render":
         output = _render(STORE, REMOTE)
     elif args.worker == "adapter":

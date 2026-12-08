@@ -63,8 +63,19 @@ def verify_prompt_dates(renders):
         raise ValueError("prompt token IDs differ across host dates")
 
 
-def _actions(response):
-    output = json.loads(response)
+FENCED_JSON = re.compile(r"^\s*```(?:json)?\s*\n(.*?)\n```\s*$", re.DOTALL)
+
+
+def _parse_response(response, *, allow_fenced_json=False):
+    text = response
+    if allow_fenced_json:
+        match = FENCED_JSON.match(text)
+        if match is not None:
+            text = match.group(1)
+    return json.loads(text)
+
+
+def _actions(output):
     if output["execution_status"] != "NOT_EXECUTED" or not output["actions"]:
         raise ValueError("response is missing the ShiftDispatch recommendation")
     return _canonical_actions(output["actions"])
@@ -92,7 +103,7 @@ def _verify_logits(row, tolerance):
             raise ValueError(f"{path} logits differ from local reference beyond the declared tolerance")
 
 
-def validate(evidence):
+def _validated_rows(evidence):
     temperature = evidence.get("temperature")
     if type(temperature) is not int or temperature != 0:
         raise ValueError("parity smoke must use temperature zero")
@@ -127,25 +138,54 @@ def validate(evidence):
             raise ValueError("prompt bytes differ")
         if row["adapter"]["input_token_ids"] != row["merged"]["input_token_ids"]:
             raise ValueError("input token IDs differ")
-        if row["adapter"]["output_token_ids"] != row["merged"]["output_token_ids"]:
-            raise ValueError("output token IDs differ")
         if row["adapter"]["finish_reason"] != row["merged"]["finish_reason"]:
             raise ValueError("finish reason differs")
-        if row["adapter"]["finish_reason"] != "stop" or not _positive_token_ids(row["adapter"]["output_token_ids"]):
+        if row["adapter"]["finish_reason"] != "stop" or any(
+            not _positive_token_ids(row[path]["output_token_ids"]) for path in ("adapter", "merged")
+        ):
             raise ValueError("parity requires complete generated tokens")
-        expected = _canonical_actions(row["expected_actions"])
-        if any(_actions(row[path]["raw_response"]) != expected for path in ("adapter", "merged")):
-            raise ValueError("parsed action differs from fixture gold")
         _verify_logits(row, tolerance)
+    return rows
+
+
+def validate(evidence):
+    """Certify strict serving parity against the gold fixture actions."""
+    if evidence.get("parity_mode") != "strict":
+        raise ValueError("strict serving parity requires parity_mode='strict'")
+    for row in _validated_rows(evidence):
+        if row["adapter"]["output_token_ids"] != row["merged"]["output_token_ids"]:
+            raise ValueError("output token IDs differ")
+        expected = _canonical_actions(row["expected_actions"])
+        if any(_actions(_parse_response(row[path]["raw_response"])) != expected for path in ("adapter", "merged")):
+            raise ValueError("parsed action differs from fixture gold")
+
+
+def validate_pre_sft_smoke(evidence):
+    """Check Base plus synthetic LoRA agreement before the Base dev baseline."""
+    if evidence.get("parity_mode") != "pre_sft":
+        raise ValueError("pre-SFT smoke requires parity_mode='pre_sft'")
+    for row in _validated_rows(evidence):
+        adapter = _parse_response(row["adapter"]["raw_response"], allow_fenced_json=True)
+        merged = _parse_response(row["merged"]["raw_response"], allow_fenced_json=True)
+        decision = adapter.get("decision")
+        if not isinstance(decision, str) or not decision.strip() or decision != merged.get("decision"):
+            raise ValueError("adapter and merged decisions are missing or differ")
+        if _actions(adapter) != _actions(merged):
+            raise ValueError("adapter and merged parsed actions differ")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("evidence")
+    parser.add_argument("--pre-sft-smoke", action="store_true", help="check Base plus synthetic LoRA agreement only")
     args = parser.parse_args()
     evidence = json.loads(Path(args.evidence).read_text())
-    validate(evidence)
-    sys.stdout.write("VLLM_SERVING_PARITY_VALID\n")
+    if args.pre_sft_smoke:
+        validate_pre_sft_smoke(evidence)
+        sys.stdout.write("VLLM_PRE_SFT_SMOKE_VALID\n")
+    else:
+        validate(evidence)
+        sys.stdout.write("VLLM_SERVING_PARITY_VALID\n")
 
 
 if __name__ == "__main__":
