@@ -181,16 +181,10 @@ def _invoke(source, marker=None):
 
 
 _PROCESS_LIMIT_PROBE = r"""
-def verify_process_identity(enforced, diagnostics, uid_map):
-    uid = diagnostics["real_uid"]
-    outer_uid = None
-    for line in uid_map.splitlines():
-        inner, outer, count = map(int, line.split())
-        if inner <= uid < inner + count:
-            outer_uid = outer + uid - inner
-            break
-    diagnostics.update(uid_map=uid_map, outer_uid=outer_uid)
-    return enforced and uid != 0 and outer_uid == uid
+def verify_process_identity(enforced, diagnostics, uid_map, cap_effective):
+    # With nested user namespaces the map only exposes the immediate parent.
+    diagnostics.update(uid_map=uid_map, cap_effective=cap_effective)
+    return enforced and diagnostics["real_uid"] == SANDBOX_UID and cap_effective == "0000000000000000"
 
 
 def probe_process_limit():
@@ -277,15 +271,15 @@ finally:
         os.close(fd)
 
 """
+    + f"SANDBOX_UID = {SANDBOX_UID}\n"
     + _PROCESS_LIMIT_PROBE
     + r"""
 pid_limit, process_limit_diagnostics = probe_process_limit()
 with open("/proc/self/uid_map") as handle:
-    pid_limit = verify_process_identity(pid_limit, process_limit_diagnostics, handle.read().strip())
+    uid_map = handle.read().strip()
 with open("/proc/self/status") as handle:
-    process_limit_diagnostics["cap_effective"] = next(
-        line.split()[1] for line in handle if line.startswith("CapEff:")
-    )
+    cap_effective = next((line.split()[1] for line in handle if line.startswith("CapEff:")), "")
+pid_limit = verify_process_identity(pid_limit, process_limit_diagnostics, uid_map, cap_effective)
 
 with open("/proc/self/mountinfo") as handle:
     mountpoints = [line.split()[4] for line in handle]

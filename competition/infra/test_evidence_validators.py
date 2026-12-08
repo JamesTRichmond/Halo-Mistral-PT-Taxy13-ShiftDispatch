@@ -1,6 +1,7 @@
 """Exercise failure boundaries without claiming sandbox or serving execution."""
 
 import json
+import sys
 from copy import deepcopy
 
 import pytest
@@ -44,6 +45,7 @@ def parity_evidence():
         "logits": [1.0625, 2],
     }
     return {
+        "parity_mode": "strict",
         "temperature": 0,
         "current_date": "2026-12-04",
         "model_revision": vllm.MODEL_REVISION,
@@ -115,10 +117,11 @@ def test_parity_rejects_bad_logits(parity_evidence, logit):
 
 
 def test_parity_rejects_wrong_fixture_action(parity_evidence):
-    action = {**parity_evidence["rows"][0]["expected_actions"][0], "technician_id": "WRONG"}
-    parity_evidence["rows"][0]["merged"]["raw_response"] = json.dumps(
-        {"execution_status": "NOT_EXECUTED", "actions": [action]}
-    )
+    row = parity_evidence["rows"][0]
+    action = {**row["expected_actions"][0], "action_id": "NO_CHANGE"}
+    payload = json.dumps({"execution_status": "NOT_EXECUTED", "actions": [action]})
+    for side in ("adapter", "merged"):
+        row[side]["raw_response"] = payload
     with pytest.raises(ValueError, match="parsed action differs"):
         vllm.validate(parity_evidence)
 
@@ -131,19 +134,70 @@ def test_parity_pre_sft_accepts_bf16_token_drift_and_fenced_matching_actions(par
     payload = json.dumps({"decision": "PERMITTED", "execution_status": "NOT_EXECUTED", "actions": [base_action]})
     row["adapter"]["raw_response"] = f"```json\n{payload}\n```"
     row["merged"]["raw_response"] = f"```json\n{payload}\n```"
-    vllm.validate(parity_evidence)
+    vllm.validate_pre_sft_smoke(parity_evidence)
+    with pytest.raises(ValueError, match="parity_mode='strict'"):
+        vllm.validate(parity_evidence)
 
 
 def test_parity_pre_sft_rejects_divergent_serving_actions(parity_evidence):
     parity_evidence["parity_mode"] = "pre_sft"
     row = parity_evidence["rows"][0]
     other = {**row["expected_actions"][0], "action_id": "NO_CHANGE"}
-    row["merged"]["raw_response"] = json.dumps({"execution_status": "NOT_EXECUTED", "actions": [other]})
+    for side, action in (("adapter", row["expected_actions"][0]), ("merged", other)):
+        row[side]["raw_response"] = json.dumps(
+            {"decision": "PERMITTED", "execution_status": "NOT_EXECUTED", "actions": [action]}
+        )
     with pytest.raises(ValueError, match="adapter and merged parsed actions differ"):
+        vllm.validate_pre_sft_smoke(parity_evidence)
+
+
+@pytest.mark.parametrize(
+    ("failure", "message"), [("decision", "decisions .* differ"), ("logit", "declared tolerance")]
+)
+def test_parity_pre_sft_rejects_divergent_decisions_or_logits(parity_evidence, failure, message):
+    parity_evidence["parity_mode"] = "pre_sft"
+    row = parity_evidence["rows"][0]
+    for side in ("adapter", "merged"):
+        parsed = json.loads(row[side]["raw_response"])
+        parsed["decision"] = "BLOCKED" if failure == "decision" and side == "merged" else "PERMITTED"
+        row[side]["raw_response"] = json.dumps(parsed)
+    if failure == "logit":
+        row["merged"]["logits"][0] = 1.25
+    with pytest.raises(ValueError, match=message):
+        vllm.validate_pre_sft_smoke(parity_evidence)
+
+
+@pytest.mark.parametrize(("failure", "error"), [("tokens", ValueError), ("fence", json.JSONDecodeError)])
+def test_strict_rejects_token_drift_and_fenced_json(parity_evidence, failure, error):
+    merged = parity_evidence["rows"][0]["merged"]
+    if failure == "tokens":
+        merged["output_token_ids"] = [4, 9]
+    else:
+        merged["raw_response"] = f"```json\n{merged['raw_response']}\n```"
+    with pytest.raises(error):
         vllm.validate(parity_evidence)
+
+
+def test_cli_requires_explicit_smoke_flag(parity_evidence, tmp_path, monkeypatch, capsys):
+    path = tmp_path / "parity.json"
+    path.write_text(json.dumps(parity_evidence), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["validate_vllm_parity", str(path)])
+    vllm.main()
+    assert capsys.readouterr().out == "VLLM_SERVING_PARITY_VALID\n"
+    parity_evidence["parity_mode"] = "pre_sft"
+    for side in ("adapter", "merged"):
+        row = parity_evidence["rows"][0][side]
+        row["raw_response"] = json.dumps({**json.loads(row["raw_response"]), "decision": "PERMITTED"})
+    path.write_text(json.dumps(parity_evidence), encoding="utf-8")
+    with pytest.raises(ValueError, match="parity_mode='strict'"):
+        vllm.main()
+    assert capsys.readouterr().out == ""
+    monkeypatch.setattr(sys, "argv", ["validate_vllm_parity", "--pre-sft-smoke", str(path)])
+    vllm.main()
+    assert capsys.readouterr().out == "VLLM_PRE_SFT_SMOKE_VALID\n"
 
 
 def test_parity_rejects_unknown_mode(parity_evidence):
     parity_evidence["parity_mode"] = "bogus"
-    with pytest.raises(ValueError, match="unsupported parity_mode"):
+    with pytest.raises(ValueError, match="parity_mode='strict'"):
         vllm.validate(parity_evidence)

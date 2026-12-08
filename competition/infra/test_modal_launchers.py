@@ -153,17 +153,21 @@ def test_mbpp_invoke_drops_outer_credentials_before_exec(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("uid_map", "outer_uid", "expected"),
-    [("65534 0 1", 0, False), ("65534 65534 1", 65534, True), ("0 0 65535", 65534, True), ("0 0 1", None, False)],
+    ("enforced", "real_uid", "cap_effective", "expected"),
+    [
+        (True, 65534, "0000000000000000", True),
+        (False, 65534, "0000000000000000", False),
+        (True, 0, "0000000000000000", False),
+        (True, 65534, "0000000000000001", False),
+    ],
 )
-def test_mbpp_process_limit_requires_nonroot_outer_mapping(uid_map, outer_uid, expected):
-    namespace = {}
+def test_mbpp_process_limit_checks_identity_with_nested_mapping(enforced, real_uid, cap_effective, expected):
+    namespace = {"SANDBOX_UID": mbpp.SANDBOX_UID}
     exec(mbpp._PROCESS_LIMIT_PROBE, namespace)  # noqa: S102
-    diagnostics = {"real_uid": 65534}
-    verify = namespace["verify_process_identity"]
-    assert verify(True, diagnostics, uid_map) is expected
-    assert diagnostics == {"real_uid": 65534, "uid_map": uid_map, "outer_uid": outer_uid}
-    assert verify(False, diagnostics, uid_map) is False
+    diagnostics = {"real_uid": real_uid}
+    uid_map = "65534 0 1"
+    assert namespace["verify_process_identity"](enforced, diagnostics, uid_map, cap_effective) is expected
+    assert diagnostics == {"real_uid": real_uid, "uid_map": uid_map, "cap_effective": cap_effective}
 
 
 def test_failed_boundary_never_executes_reference_code(reference_file, monkeypatch):
@@ -350,7 +354,8 @@ def test_h200_commits_manifest_to_volume_and_verifies_on_download(tmp_path, monk
     monkeypatch.setattr(h200, "ARTIFACT_MOUNT", mount)
     monkeypatch.setattr(h200, "artifact_volume", vol)
     monkeypatch.setattr(h200, "_tokenizer_pins", lambda *a, **k: None)
-    monkeypatch.setattr(h200, "validate", lambda *a, **k: None)
+    validate_smoke = Mock()
+    monkeypatch.setattr(h200, "validate_pre_sft_smoke", validate_smoke)
     monkeypatch.setattr(h200.subprocess, "check_output", lambda *a, **k: "NVIDIA H200\n")
     monkeypatch.setattr(h200.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0))
 
@@ -383,6 +388,7 @@ def test_h200_commits_manifest_to_volume_and_verifies_on_download(tmp_path, monk
     monkeypatch.setattr(h200.subprocess, "check_output", lambda *a, **k: "deadbeef1234\n")
     out = tmp_path / "downloaded"
     h200._entrypoint(str(out))
+    assert validate_smoke.call_args_list == [call({"parity_mode": "pre_sft", "launcher_revision": "deadbeef1234"})] * 2
     assert {p.name for p in out.iterdir()} == h200.ARTIFACTS - {"gate1b_failure.json"}
 
     (mount / "runs/run-test-1/summary.json").write_text("corrupted", encoding="utf-8")

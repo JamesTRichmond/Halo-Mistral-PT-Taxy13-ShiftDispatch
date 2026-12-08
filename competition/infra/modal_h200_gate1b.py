@@ -14,7 +14,12 @@ from importlib.metadata import version
 from pathlib import Path
 from time import monotonic
 
-from competition.infra.validate_vllm_parity import MODEL_REVISION, validate, verify_lora_modules, verify_prompt_dates
+from competition.infra.validate_vllm_parity import (
+    MODEL_REVISION,
+    validate_pre_sft_smoke,
+    verify_lora_modules,
+    verify_prompt_dates,
+)
 
 REMOTE = Path("/opt/shift")
 _resolved = Path(__file__).resolve()
@@ -450,7 +455,7 @@ def _gpu(revision: str, run_id: str | None = None):
             parity = _parity(work)
             parity["launcher_revision"] = revision
             _save(root / "vllm_parity_evidence.json", parity)
-            validate(parity)
+            validate_pre_sft_smoke(parity)
             stage = "C"
             _run_worker(HF_PYTHON, "dev", root / "dev_headroom_report.json", results)
         except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as error:
@@ -527,7 +532,7 @@ def _entrypoint(output_dir: str):
         raise RuntimeError(f"H200 gate stopped; see {dest / 'gate1b_failure.json'}")
     if outputs.keys() != ARTIFACTS - {"gate1b_failure.json"}:
         raise RuntimeError("incomplete H200 evidence")
-    validate(_json(dest / "vllm_parity_evidence.json"))
+    validate_pre_sft_smoke(_json(dest / "vllm_parity_evidence.json"))
     sys.stdout.write(f"RUNS_B_AND_C_COMPLETE: {dest}\n")
 
 

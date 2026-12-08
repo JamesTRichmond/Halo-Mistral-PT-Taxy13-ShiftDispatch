@@ -28,8 +28,18 @@ parity on separate hosts or verify the module names of a running model.
 Freeze and hash a logit comparison protocol before serving. Include the fixture, local post-adapter checkpoint,
 dtype, next-token position, ordered vocabulary IDs and absolute tolerance. Record raw logits for the same
 position and IDs on local inference, adapter serving and merged serving. Top-k log-probabilities cannot substitute
-for these logits. Compare complete parsed ShiftDispatch fixture actions against gold. Retain prompt hashes, input
-and output token IDs, finish reasons, checkpoint hashes and engine logs. The parity smoke uses temperature zero.
+for these logits. Retain prompt hashes, input and output token IDs, finish reasons, checkpoint hashes and
+engine logs. Both checks use temperature zero.
+
+- **Pre-SFT Gate 1b smoke (Run B).** `validate_pre_sft_smoke()` checks Base plus synthetic LoRA serving,
+  raw-logit tolerance, and adapter–merged agreement on the parsed decision and complete actions. It accepts
+  fenced JSON and differences in output token IDs. Passing authorizes Run C (the Base `_dev` baseline) and
+  provides agreement evidence only. Use
+  `python -m competition.infra.validate_vllm_parity --pre-sft-smoke FILE` to check saved Run B evidence.
+- **Post-SFT serving parity gate.** `validate()` requires `parity_mode: strict` on evidence from the trained
+  checkpoint, identical output token IDs, unfenced JSON, matching gold fixture actions, and raw-logit tolerance
+  before final evaluation. Use `python -m competition.infra.validate_vllm_parity FILE` for strict acceptance.
+
 The Base-only dev probe requires the accepted 60-case dev manifest and uses the frozen temperature 0.2 and three
 seeds (180 completions). Both GPU probes await James's run authorization. The current status is PENDING_GPU_EXECUTION.
 
