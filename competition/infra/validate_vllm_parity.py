@@ -143,9 +143,8 @@ def validate(evidence):
             raise ValueError("prompt bytes differ")
         if row["adapter"]["input_token_ids"] != row["merged"]["input_token_ids"]:
             raise ValueError("input token IDs differ")
-        if parity_mode == "strict":
-            if row["adapter"]["output_token_ids"] != row["merged"]["output_token_ids"]:
-                raise ValueError("output token IDs differ")
+        if parity_mode == "strict" and row["adapter"]["output_token_ids"] != row["merged"]["output_token_ids"]:
+            raise ValueError("output token IDs differ")
         if row["adapter"]["finish_reason"] != row["merged"]["finish_reason"]:
             raise ValueError("finish reason differs")
         if row["adapter"]["finish_reason"] != "stop" or any(

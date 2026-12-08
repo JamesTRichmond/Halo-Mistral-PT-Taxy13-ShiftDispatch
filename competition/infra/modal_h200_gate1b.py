@@ -9,7 +9,7 @@ import subprocess
 import sys
 import uuid
 from collections import Counter
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from importlib.metadata import version
 from pathlib import Path
 from time import monotonic
@@ -380,6 +380,7 @@ def _summarize_dev(manifest, scored, summary, profile):
 
 def _dev(output):
     import torch  # noqa: PLC0415
+
     from competition.evaluation.evaluate_shift_dispatch import main as evaluate  # noqa: PLC0415
 
     torch.cuda.reset_peak_memory_stats()
@@ -412,7 +413,7 @@ def _dev(output):
 
 
 def _new_run_id(revision: str) -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     return f"{stamp}-{revision[:8]}-{uuid.uuid4().hex[:8]}"
 
 
