@@ -4,10 +4,12 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import uuid
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 from time import monotonic
@@ -57,6 +59,10 @@ ARTIFACTS = {
     "vllm_adapter.log",
     "vllm_merged.log",
 }
+ARTIFACT_VOLUME_NAME = "shiftdispatch-gate1b-artifacts"
+ARTIFACT_MOUNT = Path("/artifacts")
+ARTIFACT_MANIFEST = "artifact_manifest.json"
+artifact_volume = None
 
 
 def _digest(raw):
@@ -405,9 +411,29 @@ def _dev(output):
     return _summarize_dev(_json(REMOTE / DEV), scored, _json(output / "summary.json"), profile)
 
 
-def _gpu(revision: str):
+def _new_run_id(revision: str) -> str:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"{stamp}-{revision[:8]}-{uuid.uuid4().hex[:8]}"
+
+
+def _validate_run_id(run_id: str) -> str:
+    if not run_id or "/" in run_id or "\\" in run_id or run_id in {".", ".."}:
+        raise ValueError(f"invalid run_id: {run_id!r}")
+    return run_id
+
+
+def _read_volume_bytes(relpath: str) -> bytes:
+    if artifact_volume is None:
+        raise RuntimeError("artifact volume is not initialized")
+    return b"".join(artifact_volume.read_file(relpath))
+
+
+def _gpu(revision: str, run_id: str | None = None):
     import tempfile  # noqa: PLC0415
 
+    if artifact_volume is None:
+        raise RuntimeError("artifact volume is not initialized")
+    run_id = _validate_run_id(run_id or _new_run_id(revision))
     actual = subprocess.check_output(
         ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], text=True
     ).splitlines()
@@ -428,13 +454,31 @@ def _gpu(revision: str):
             _run_worker(HF_PYTHON, "dev", root / "dev_headroom_report.json", results)
         except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as error:
             _save(root / "gate1b_failure.json", {"stage": stage, "error": str(error)})
-        outputs = {}
+        run_dir = ARTIFACT_MOUNT / "runs" / run_id
+        run_dir.mkdir(parents=True, exist_ok=False)
+        files = {}
         for directory in (results, root):
             if directory.exists():
-                for path in directory.iterdir():
+                for path in sorted(directory.iterdir()):
                     if path.name in ARTIFACTS and path.is_file():
-                        outputs[path.name] = path.read_bytes()
-        return outputs
+                        target = run_dir / path.name
+                        shutil.copy2(path, target)
+                        files[path.name] = {
+                            "size": target.stat().st_size,
+                            "sha256": _file_sha256(target),
+                        }
+        manifest = {
+            "run_id": run_id,
+            "revision": revision,
+            "files": files,
+        }
+        _save(run_dir / ARTIFACT_MANIFEST, manifest)
+        artifact_volume.commit()
+        return {
+            "run_id": run_id,
+            "revision": revision,
+            "manifest_relpath": f"runs/{run_id}/{ARTIFACT_MANIFEST}",
+        }
 
 
 def _entrypoint(output_dir: str):
@@ -454,9 +498,27 @@ def _entrypoint(output_dir: str):
     if dest.exists():
         raise FileExistsError(f"output directory already exists: {dest}")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    outputs = run_h200.remote(revision)
-    if not outputs.keys() <= ARTIFACTS:
+    recover = os.environ.get("SHIFTDISPATCH_RECOVER_RUN_ID", "").strip()
+    if recover:
+        run_id = _validate_run_id(recover)
+        receipt = {"run_id": run_id, "manifest_relpath": f"runs/{run_id}/{ARTIFACT_MANIFEST}"}
+    else:
+        run_id = _new_run_id(revision)
+        sys.stdout.write(f"H200_RUN_ID: {run_id}\n")
+        sys.stdout.flush()
+        receipt = run_h200.remote(revision, run_id)
+    manifest = json.loads(_read_volume_bytes(receipt["manifest_relpath"]))
+    if manifest.get("run_id") != receipt["run_id"]:
+        raise ValueError("artifact manifest run_id does not match receipt")
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not set(files) <= ARTIFACTS:
         raise ValueError("unexpected remote result filename")
+    outputs = {}
+    for name, meta in files.items():
+        content = _read_volume_bytes(f"runs/{receipt['run_id']}/{name}")
+        if len(content) != meta["size"] or _digest(content) != meta["sha256"]:
+            raise ValueError(f"artifact checksum mismatch for {name}")
+        outputs[name] = content
     dest.mkdir(parents=True, exist_ok=False)
     for name, content in outputs.items():
         (dest / name).write_bytes(content)
@@ -469,7 +531,9 @@ def _entrypoint(output_dir: str):
 
 
 def _define_app(sdk):
+    global artifact_volume
     application = sdk.App("shiftdispatch-h200-gate1b")
+    artifact_volume = sdk.Volume.from_name(ARTIFACT_VOLUME_NAME, create_if_missing=True)
     container = (
         sdk.Image.from_registry(VLLM_IMAGE, add_python="3.12")
         .entrypoint([])
@@ -501,6 +565,7 @@ def _define_app(sdk):
         gpu=GPU,
         memory=HOST_MEMORY_MIB,
         timeout=WALL_SECONDS,
+        volumes={str(ARTIFACT_MOUNT): artifact_volume},
         block_network=True,
         retries=0,
     )(_gpu)

@@ -236,3 +236,70 @@ def test_mbpp_entrypoint_builds_image_instead_of_hydrating(tmp_path, monkeypatch
     assert built.object_id in captured["args"]
     assert captured["waited"] and captured["terminated"]
     assert (out / "mbpp_sandbox_evidence.json").is_file()
+
+
+def test_h200_attaches_artifact_volume_with_block_network():
+    sdk = Mock()
+    image = sdk.Image.from_registry.return_value
+    for method in (image.entrypoint, image.run_commands, image.add_local_file, image.env):
+        method.return_value = image
+    h200._define_app(sdk)
+    sdk.Volume.from_name.assert_called_once_with(h200.ARTIFACT_VOLUME_NAME, create_if_missing=True)
+    fn_kwargs = sdk.App.return_value.function.call_args.kwargs
+    assert fn_kwargs["block_network"] is True
+    assert fn_kwargs["volumes"] == {str(h200.ARTIFACT_MOUNT): sdk.Volume.from_name.return_value}
+
+
+def test_h200_commits_manifest_to_volume_and_verifies_on_download(tmp_path, monkeypatch):
+    mount = tmp_path / "vol"
+    committed = []
+
+    class FakeVolume:
+        def commit(self):
+            committed.append(True)
+
+        def read_file(self, relpath):
+            yield (mount / relpath).read_bytes()
+
+    vol = FakeVolume()
+    monkeypatch.setattr(h200, "ARTIFACT_MOUNT", mount)
+    monkeypatch.setattr(h200, "artifact_volume", vol)
+    monkeypatch.setattr(h200, "_tokenizer_pins", lambda *a, **k: None)
+    monkeypatch.setattr(h200, "validate", lambda *a, **k: None)
+    monkeypatch.setattr(h200.subprocess, "check_output", lambda *a, **k: "NVIDIA H200\n")
+    monkeypatch.setattr(h200.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0))
+
+    def fake_parity(work):
+        (work.parent / "vllm_adapter.log").write_text("adapter ok\n", encoding="utf-8")
+        (work.parent / "vllm_merged.log").write_text("merged ok\n", encoding="utf-8")
+        return {"parity_mode": "pre_sft"}
+
+    def fake_worker(python, stage, output, results):
+        assert stage == "dev"
+        results.mkdir(parents=True, exist_ok=True)
+        for name in ("run.json", "responses.jsonl", "scores.jsonl", "summary.json"):
+            (results / name).write_text("{}\n", encoding="utf-8")
+        output.write_text("{}\n", encoding="utf-8")
+
+    monkeypatch.setattr(h200, "_parity", fake_parity)
+    monkeypatch.setattr(h200, "_run_worker", fake_worker)
+
+    receipt = h200._gpu("deadbeef1234", "run-test-1")
+    assert committed == [True]
+    assert receipt == {
+        "run_id": "run-test-1",
+        "revision": "deadbeef1234",
+        "manifest_relpath": f"runs/run-test-1/{h200.ARTIFACT_MANIFEST}",
+    }
+    manifest = json.loads((mount / receipt["manifest_relpath"]).read_text(encoding="utf-8"))
+    assert set(manifest["files"]) == h200.ARTIFACTS - {"gate1b_failure.json"}
+
+    monkeypatch.setattr(h200, "run_h200", SimpleNamespace(remote=lambda rev, rid: receipt), raising=False)
+    monkeypatch.setattr(h200.subprocess, "check_output", lambda *a, **k: "deadbeef1234\n")
+    out = tmp_path / "downloaded"
+    h200._entrypoint(str(out))
+    assert {p.name for p in out.iterdir()} == h200.ARTIFACTS - {"gate1b_failure.json"}
+
+    (mount / "runs/run-test-1/summary.json").write_text("corrupted", encoding="utf-8")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        h200._entrypoint(str(tmp_path / "downloaded-bad"))
