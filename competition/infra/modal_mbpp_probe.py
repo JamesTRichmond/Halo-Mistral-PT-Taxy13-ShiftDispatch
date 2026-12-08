@@ -27,6 +27,8 @@ REFERENCE_COUNT = 427
 SANDBOX_CPU = (1.0, 1.0)
 SANDBOX_MEMORY = (1024, 1024)
 SANDBOX_RUNTIME = "vm"
+SANDBOX_UID = 65534
+SANDBOX_GID = 65534
 SANDBOX_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "TMPDIR": "/tmp"}
 _LIMITS = """
 import resource
@@ -88,9 +90,9 @@ def _sandbox_command():
         "--cap-drop",
         "ALL",
         "--uid",
-        "65534",
+        str(SANDBOX_UID),
         "--gid",
-        "65534",
+        str(SANDBOX_GID),
         "--clearenv",
         "--ro-bind",
         "/usr",
@@ -155,6 +157,10 @@ def _invoke(source, marker=None):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        cwd="/",
+        user=SANDBOX_UID,
+        group=SANDBOX_GID,
+        extra_groups=[],
         start_new_session=True,
         text=True,
     ) as process:
@@ -175,6 +181,18 @@ def _invoke(source, marker=None):
 
 
 _PROCESS_LIMIT_PROBE = r"""
+def verify_process_identity(enforced, diagnostics, uid_map):
+    uid = diagnostics["real_uid"]
+    outer_uid = None
+    for line in uid_map.splitlines():
+        inner, outer, count = map(int, line.split())
+        if inner <= uid < inner + count:
+            outer_uid = outer + uid - inner
+            break
+    diagnostics.update(uid_map=uid_map, outer_uid=outer_uid)
+    return enforced and uid != 0 and outer_uid == uid
+
+
 def probe_process_limit():
     configured = resource.getrlimit(resource.RLIMIT_NPROC)
     children = []
@@ -263,7 +281,7 @@ finally:
     + r"""
 pid_limit, process_limit_diagnostics = probe_process_limit()
 with open("/proc/self/uid_map") as handle:
-    process_limit_diagnostics["uid_map"] = handle.read().strip()
+    pid_limit = verify_process_identity(pid_limit, process_limit_diagnostics, handle.read().strip())
 with open("/proc/self/status") as handle:
     process_limit_diagnostics["cap_effective"] = next(
         line.split()[1] for line in handle if line.startswith("CapEff:")

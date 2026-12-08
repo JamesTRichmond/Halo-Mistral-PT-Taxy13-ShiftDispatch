@@ -136,6 +136,36 @@ def reference_file(tmp_path, monkeypatch):
     return path
 
 
+def test_mbpp_invoke_drops_outer_credentials_before_exec(monkeypatch):
+    popen = Mock()
+    process = popen.return_value.__enter__ = Mock()
+    popen.return_value.__exit__ = Mock(return_value=False)
+    process.return_value.communicate.return_value = ("ok", "")
+    process.return_value.returncode = 0
+    monkeypatch.setattr(mbpp.subprocess, "Popen", popen)
+
+    assert mbpp._invoke("pass")[:3] == ("pass", "ok", "")
+    kwargs = popen.call_args.kwargs
+    assert (kwargs["user"], kwargs["group"], kwargs["extra_groups"], kwargs["cwd"]) == (65534, 65534, [], "/")
+    command = popen.call_args.args[0]
+    assert command[0] == "bwrap"
+    assert command[command.index("--uid") + 1] == command[command.index("--gid") + 1] == "65534"
+
+
+@pytest.mark.parametrize(
+    ("uid_map", "outer_uid", "expected"),
+    [("65534 0 1", 0, False), ("65534 65534 1", 65534, True), ("0 0 65535", 65534, True), ("0 0 1", None, False)],
+)
+def test_mbpp_process_limit_requires_nonroot_outer_mapping(uid_map, outer_uid, expected):
+    namespace = {}
+    exec(mbpp._PROCESS_LIMIT_PROBE, namespace)  # noqa: S102
+    diagnostics = {"real_uid": 65534}
+    verify = namespace["verify_process_identity"]
+    assert verify(True, diagnostics, uid_map) is expected
+    assert diagnostics == {"real_uid": 65534, "uid_map": uid_map, "outer_uid": outer_uid}
+    assert verify(False, diagnostics, uid_map) is False
+
+
 def test_failed_boundary_never_executes_reference_code(reference_file, monkeypatch):
     monkeypatch.setattr(mbpp, "_check_boundaries", lambda: (_ for _ in ()).throw(RuntimeError("cgroup not visible")))
     monkeypatch.setattr(mbpp, "_invoke", lambda _: pytest.fail("reference launched without controls"))
