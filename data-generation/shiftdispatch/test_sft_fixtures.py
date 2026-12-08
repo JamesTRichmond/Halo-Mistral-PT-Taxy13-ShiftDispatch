@@ -7,9 +7,13 @@ from shutil import copytree
 
 import pytest
 from build_sft_fixtures import (
+    ANSWER_KEY_ORDER,
     DECISIONS,
+    JOB_SCOPED_FAMILIES,
     SOURCE_CLASSES,
     build_candidates,
+    build_training_corpus,
+    canonical_system_message,
     load_accepted_sources,
     main,
     verify_candidates,
@@ -133,3 +137,55 @@ def test_overlay_outputs_cannot_be_written_inside_the_checkout():
         main(["--fixture-output-dir", str(ROOT / "forbidden-fixture-output")])
     assert error.value.code == 2
     assert not (ROOT / "forbidden-fixture-output").exists()
+
+
+def test_blocker_subjects_match_technician_vs_job_domain_contract(corpus):
+    rows, _, _ = corpus
+    for row in rows:
+        if row["decision_class"] != "BLOCKED":
+            continue
+        blocker = row["answer"]["blockers"][0]
+        catalogs = row["case"]["catalogs"]
+        expected = (
+            catalogs["job_ids"][0]
+            if row["constraint_family"] in JOB_SCOPED_FAMILIES
+            else catalogs["technician_ids"][0]
+        )
+        assert blocker["subject_id"] == expected
+
+
+def test_full_420_row_sft_corpus_passes_scorer_schema_order_and_leakage(tmp_path, capsys):
+    sources = load_accepted_sources(SOURCE_DIR / "manifest.json")
+    dev = json.loads(DEV.read_bytes())["cases"]
+    rows = build_training_corpus()
+    report = verify_candidates(rows, sources, dev, fixture_only=False)
+    assert report["rows"] == report["scorer_passes"] == 420
+    assert report["fixture_only"] is False
+    assert report["unresolved_dev_leakage_flags"] == 0
+    assert report["decision_class_counts"] == dict.fromkeys(DECISIONS, 140)
+    assert set(report["constraint_family_group_counts"].values()) == {20}
+
+    output = tmp_path / "sft-corpus"
+    main(["--corpus-output-dir", str(output)])
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["rows"] == 420
+    conversations = [json.loads(line) for line in (output / "conversations.jsonl").read_text().splitlines()]
+    assert len(conversations) == 420
+    expected_system = canonical_system_message(ROOT)
+    for fixture, conv in zip(rows, conversations, strict=True):
+        system, user, assistant = [msg["content"] for msg in conv["prompt"]]
+        assert system == expected_system
+        assert user == fixture["prompt"]
+        assert "```" not in assistant and "$schema" not in assistant and "$id" not in assistant
+        parsed = json.loads(assistant)
+        assert tuple(parsed.keys()) == ANSWER_KEY_ORDER
+        assert score_response(assistant, fixture["case"])["success"] is True
+        if fixture["decision_class"] == "BLOCKED":
+            blocker = parsed["blockers"][0]
+            catalogs = fixture["case"]["catalogs"]
+            expected = (
+                catalogs["job_ids"][0]
+                if fixture["constraint_family"] in JOB_SCOPED_FAMILIES
+                else catalogs["technician_ids"][0]
+            )
+            assert blocker["subject_id"] == expected
