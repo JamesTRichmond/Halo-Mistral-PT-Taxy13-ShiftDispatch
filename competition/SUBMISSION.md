@@ -7,40 +7,41 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: ft-mistral
 - Model: mistralai/Ministral-3-8B-Instruct-2512-BF16
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Category (optimization tracks): none
+- Reference row (optimization tracks): none
+- Best-use tracks: none
 - Team lead: @JamesTRichmond
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: ft-mistral-shiftdispatch
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+We added the ShiftDispatch post-training dataset builder (`data-generation/shiftdispatch/build_sft_fixtures.py`), reviewed EPA Section 608 and labeled fictional employer policy packets (`competition/sources/`), deterministic strict-success JSON schema and citation evaluator (`competition/evaluation/`), and Halo LoRA SFT recipe (`competition/infra/sft_shiftdispatch.yaml`). On `mistralai/Ministral-3-8B-Instruct-2512-BF16`, the recipe adapts all 238 language-model projections while leaving the Pixtral vision tower untouched and pins `current_date: 2026-12-04` in the explicit system message so prompt tokenization does not drift with the host calendar. Counterfactual decision triples teach unfenced schema-valid recommendations (`PERMITTED`, `BLOCKED`, `MATERIALLY_UNCERTAIN`) grounded strictly in case-supplied evidence, approval, and missing-fact catalogs.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+- Metric: strict case success (percent)
+- Conditions: temperature 0.2, top_p 1.0, top_k 0, max_new_tokens 2048, seeds 17/43/101, current_date 2026-12-04
+- Headline numbers (`baseline`, `value`, `repeats`, `seed`, `points`): pending final evaluation execution and publication authorization.
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+# Training command (finetune.command); final run.command and finetune.eval_command populated upon public artifact release:
+halo launch sft competition/infra/sft_shiftdispatch.yaml -n 1 --report_to=none
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+- GPUs: 1 (`hardware` and `minutes` recorded upon final evaluation run).
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Nothing (`builds_on: []`).
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+Recommendation-only dispatch outputs (`execution_status: NOT_EXECUTED`) with no live schedule mutation; U.S. federal EPA Section 608 stationary-refrigeration scope paired with explicitly fictional employer policy packets (no state or local regulatory packets); text-only LoRA adaptation over the 238 language projections of `Mistral3ForConditionalGeneration` with the Pixtral vision tower untouched.
 
 ## Acknowledgment
 
 <!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
 - Rules read and accepted by: @JamesTRichmond, 2026-12-04; Participating solo; The competition deadline was extended to December 13, 2026 at 11:59 p.m. CET (5:59 p.m. Eastern ET).
-

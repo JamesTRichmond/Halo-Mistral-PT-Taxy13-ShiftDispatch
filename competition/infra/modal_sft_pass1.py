@@ -11,9 +11,11 @@ import tempfile
 from pathlib import Path
 from time import monotonic
 
-ROOT = Path(__file__).resolve().parents[2]
-REMOTE = Path("/opt/shift-sft")
+REMOTE = Path("/opt/shift")
+_resolved = Path(__file__).resolve()
+ROOT = _resolved.parents[2] if len(_resolved.parents) > 2 else REMOTE
 SNAPSHOT = Path("/opt/shift-sft-model")
+PREFETCH = Path("competition/infra/prefetch_h200_snapshot.py")
 CFG = Path("competition/infra/sft_pass1.yaml")
 EVAL = Path("competition/evaluation")
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo@sha256:aaeab65bf047504335f83964f88e41575e0d7d4b7e3562392b68f297701425c5"
@@ -64,19 +66,6 @@ def _verify_snapshot(root, snapshot):
     return observed
 
 
-def _bake_snapshot():
-    from huggingface_hub import snapshot_download  # noqa: PLC0415
-
-    snapshot_download(
-        repo_id=MODEL_ID,
-        revision=REVISION,
-        local_dir=str(SNAPSHOT),
-        allow_patterns=["*.json", "*.jinja", "*.safetensors", "*.model"],
-        token=False,
-    )
-    _verify_snapshot(REMOTE, SNAPSHOT)
-
-
 def _diagnostic(root):
     system = (root / EVAL / "system_message.txt").read_text(encoding="utf-8")
     if f"current_date: {CURRENT_DATE}" not in system.splitlines():
@@ -122,7 +111,7 @@ def _diagnostic(root):
         "explanation": "The clearance covers the proposed reassignment.",
     }
     messages = [
-        {"role": "system", "content": f"{system.rstrip()}\nOutput schema:\n{schema}"},
+        {"role": "system", "content": f"{system}\nOutput schema:\n{schema}"},
         {"role": "user", "content": prompt},
         {"role": "assistant", "content": json.dumps(answer, separators=(",", ":"))},
     ]
@@ -330,7 +319,7 @@ def _run_remote(revision, bundle_hashes):
 
 
 def _verified_source(root):
-    names = [path.as_posix() for path in INPUTS]
+    names = [path.as_posix() for path in (PREFETCH, *INPUTS)]
     subprocess.run(
         ["git", "ls-files", "--error-unmatch", "--", *names], cwd=root, stdout=subprocess.DEVNULL, check=True
     )
@@ -358,10 +347,15 @@ def _entrypoint(output_dir: str):
 
 def _make_app(modal):
     app = modal.App("shift-dispatch-sft-pass1")
-    image = modal.Image.from_registry(HALO_IMAGE).entrypoint([])
+    image = (
+        modal.Image.from_registry(HALO_IMAGE)
+        .entrypoint([])
+        .add_local_file(ROOT / PREFETCH, str(REMOTE / PREFETCH), copy=True)
+        .run_commands(f"python {REMOTE / PREFETCH} {MODEL_ID} {REVISION} {SNAPSHOT}")
+    )
     for path in INPUTS:
         image = image.add_local_file(ROOT / path, str(REMOTE / path), copy=True)
-    image = image.run_function(_bake_snapshot).env(
+    image = image.env(
         {
             "PYTHONPATH": f"{REMOTE}:/workspace",
             "HF_HUB_OFFLINE": "1",
