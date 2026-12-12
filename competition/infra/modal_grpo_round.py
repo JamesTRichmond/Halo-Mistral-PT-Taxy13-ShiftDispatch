@@ -131,7 +131,7 @@ def build_cases() -> dict:
     image=vllm_image,
     gpu="H200",
     memory=65536,
-    timeout=14400,
+    timeout=21600,
     volumes={"/artifacts": vol},
     block_network=True,
 )
@@ -197,7 +197,7 @@ def rollout_and_filter() -> dict:
         raise RuntimeError("vLLM server never became healthy")
 
     try:
-        _run(generator, timeout=3600, log_path=ROUND_DIR / "generator.log")
+        _run(generator, timeout=20000, log_path=ROUND_DIR / "generator.log")
     finally:
         server.terminate()
         try:
@@ -214,7 +214,7 @@ def rollout_and_filter() -> dict:
     image=halo_image,
     gpu="H200",
     memory=65536,
-    timeout=7200,
+    timeout=21600,
     volumes={"/artifacts": vol},
     block_network=True,
 )
@@ -242,7 +242,7 @@ def train() -> dict:
             f"--output_dir={CHECKPOINT_DIR}",
             "--report_to=none",
         ],
-        timeout=6600,
+        timeout=20000,
         log_path=ROUND_DIR / "train.log",
     )
     vol.commit()

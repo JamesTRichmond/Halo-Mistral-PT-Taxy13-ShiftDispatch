@@ -117,7 +117,7 @@ eval_image = _stage_files(
 ).env({"PYTHONPATH": str(REMOTE)})
 
 
-@app.function(image=halo_image, cpu=4.0, memory=16384, timeout=3600, volumes={"/artifacts": vol})
+@app.function(image=halo_image, cpu=4.0, memory=16384, timeout=7200, volumes={"/artifacts": vol})
 def expand() -> dict:
     shutil.rmtree(CORPUS_DIR, ignore_errors=True)
     _run(
@@ -135,7 +135,7 @@ def expand() -> dict:
     return {"corpus": str(CORPUS_DIR), "conversations": str(CORPUS_DIR / "conversations.jsonl")}
 
 
-@app.function(image=halo_image, gpu=GPU, memory=65536, timeout=14400, volumes={"/artifacts": vol})
+@app.function(image=halo_image, gpu=GPU, memory=65536, timeout=21600, volumes={"/artifacts": vol})
 def train_and_merge() -> dict:
     import yaml  # noqa: PLC0415
 
@@ -149,7 +149,7 @@ def train_and_merge() -> dict:
 
     _run(
         ["halo", "launch", "sft", str(runtime_yaml), "-n", "1"],
-        timeout=10800,
+        timeout=21600,
         log_path=ROUND_ROOT / "train.log",
     )
     checkpoints = sorted(
@@ -173,7 +173,7 @@ def train_and_merge() -> dict:
             "auto",
             "--no-trust_remote_code",
         ],
-        timeout=3600,
+        timeout=7200,
         log_path=ROUND_ROOT / "merge.log",
     )
     if not MERGED_DIR.glob("*.safetensors") or not (MERGED_DIR / "config.json").is_file():
@@ -182,7 +182,7 @@ def train_and_merge() -> dict:
     return {"merged": str(MERGED_DIR), "adapter": str(checkpoints[-1])}
 
 
-@app.function(image=eval_image, gpu=GPU, memory=65536, timeout=10800, volumes={"/artifacts": vol})
+@app.function(image=eval_image, gpu=GPU, memory=65536, timeout=21600, volumes={"/artifacts": vol})
 def dev_eval() -> dict:
     manifest_dst = DEV_EVAL_DIR / "manifest" / "dev_manifest.json"
     manifest_dst.parent.mkdir(parents=True, exist_ok=True)
@@ -212,7 +212,7 @@ def dev_eval() -> dict:
             "--output-dir",
             str(out_dir),
         ],
-        timeout=9000,
+        timeout=20000,
         log_path=DEV_EVAL_DIR / "eval.log",
     )
     summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
