@@ -50,9 +50,9 @@ STAGED_FILES = (
 MODEL_NAME = "shiftdispatch-sft"
 VLLM_PORT = 8000
 HEALTH_TIMEOUT_SECONDS = 900
-CONCURRENCY = 8
+CONCURRENCY = 32
 ROLLOUT_TIMEOUT_SECONDS = 900
-GRPO_VARIANTS = 2
+GRPO_VARIANTS = 1
 
 app = modal.App("shiftdispatch-h200-grpo-round1")
 vol = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
@@ -131,7 +131,7 @@ def build_cases() -> dict:
     image=vllm_image,
     gpu="H200",
     memory=65536,
-    timeout=5400,
+    timeout=14400,
     volumes={"/artifacts": vol},
     block_network=True,
 )

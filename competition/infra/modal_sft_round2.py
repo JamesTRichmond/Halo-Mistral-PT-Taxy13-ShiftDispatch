@@ -187,7 +187,9 @@ def dev_eval() -> dict:
     manifest_dst = DEV_EVAL_DIR / "manifest" / "dev_manifest.json"
     manifest_dst.parent.mkdir(parents=True, exist_ok=True)
     manifest_dst.write_bytes((REMOTE / "data-generation/shiftdispatch/dev_manifest.json").read_bytes())
-    tokenizer_dst = DEV_EVAL_DIR / "local-artifacts" / "ministral-tokenizer"
+    # The manifest resolves its tokenizer_path ("../../local-artifacts/...") against its own
+    # parent, so with the manifest under dev_eval/manifest/ the tokenizer sits at the round root.
+    tokenizer_dst = ROUND_ROOT / "local-artifacts" / "ministral-tokenizer"
     if not tokenizer_dst.is_dir():
         if not TOKENIZER_SOURCE.is_dir():
             raise FileNotFoundError(
