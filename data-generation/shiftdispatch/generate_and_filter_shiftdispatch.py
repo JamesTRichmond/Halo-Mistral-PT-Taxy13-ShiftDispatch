@@ -186,6 +186,12 @@ async def run_pipeline(args):
             if args.min_passes <= strict_passes <= args.max_passes:
                 kept.append(build_offline_row(system, row, completions, rewards))
 
+    if not kept:
+        # An empty dataset is a silent training failure downstream; the histogram says which way.
+        raise RuntimeError(
+            f"no Goldilocks groups kept (min {args.min_passes}, max {args.max_passes}); "
+            f"strict pass histogram {dict(sorted(pass_hist.items()))}"
+        )
     with offline_path.open("w", encoding="utf-8") as dest:
         for entry in kept:
             dest.write(json.dumps(entry, allow_nan=False) + "\n")

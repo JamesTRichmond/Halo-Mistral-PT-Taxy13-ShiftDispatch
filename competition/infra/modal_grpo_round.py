@@ -31,6 +31,7 @@ STAGED_FILES = (
     CFG,
     Path("data-generation/shiftdispatch/build_sft_fixtures.py"),
     Path("data-generation/shiftdispatch/check_leakage.py"),
+    Path("data-generation/shiftdispatch/expand_sft_corpus.py"),
     Path("data-generation/shiftdispatch/generate_and_filter_shiftdispatch.py"),
     Path("data-generation/shiftdispatch/dev_manifest.json"),
     Path("data-generation/shiftdispatch/eval_manifest.json"),
@@ -49,6 +50,7 @@ MODEL_NAME = "shiftdispatch-sft"
 VLLM_PORT = 8000
 HEALTH_TIMEOUT_SECONDS = 900
 CONCURRENCY = 8
+GRPO_VARIANTS = 2
 
 app = modal.App("shiftdispatch-h200-grpo-round1")
 vol = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
@@ -105,11 +107,15 @@ def _run(command, *, timeout=None, log_path=None):
     block_network=True,
 )
 def build_cases() -> dict:
+    # Renamed family variants, not the raw SFT corpus: the model passes its own training
+    # prompts near-perfectly, so the Goldilocks signal lives on the renamed surfaces.
     _run(
         [
             sys.executable,
-            str(REMOTE / "data-generation/shiftdispatch/build_sft_fixtures.py"),
-            "--corpus-output-dir",
+            str(REMOTE / "data-generation/shiftdispatch/expand_sft_corpus.py"),
+            "--variants",
+            str(GRPO_VARIANTS),
+            "--output-dir",
             str(CORPUS_DIR),
         ],
         log_path=ROUND_DIR / "build_cases.log",
