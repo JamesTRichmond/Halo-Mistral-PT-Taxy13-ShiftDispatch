@@ -39,7 +39,6 @@ SEEDS = ("17", "43", "101")
 DEV_GATE_SUCCESSES = 165
 DEV_GATE_COMPLETIONS = 180
 GPU = "H200"
-HF_PYTHON = "/opt/halo-hf/bin/python"
 
 HALO_STAGED = (
     PREFETCH,
@@ -113,8 +112,7 @@ eval_image = _stage_files(
     modal.Image.from_registry(VLLM_IMAGE, add_python="3.12")
     .entrypoint([])
     .pip_install("torch==2.11.0", index_url="https://download.pytorch.org/whl/cu130")
-    .pip_install("transformers==5.24.1", "jsonschema==4.26.0")
-    .run_commands(f"{HF_PYTHON} -c 'import torch, transformers, jsonschema'"),
+    .run_commands("python -c 'import torch, transformers, jsonschema'"),
     EVAL_STAGED,
 ).env({"PYTHONPATH": str(REMOTE)})
 
@@ -199,7 +197,7 @@ def dev_eval() -> dict:
     out_dir = DEV_EVAL_DIR / "sft_eval"
     _run(
         [
-            HF_PYTHON,
+            sys.executable,
             "-m",
             "competition.evaluation.evaluate_shift_dispatch",
             "--model",
