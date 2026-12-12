@@ -29,6 +29,18 @@ points. With three seeds, the smallest attainable observed gain meeting the 7.5-
 168/720, or 23.33 points, before the per-class guardrail. Seeds do not increase the independent-family count.
 Recalculate from the frozen family weights before any sealed inference. No sealed cases are included in this PR.
 
+## RLVR rollout generation
+
+`generate_and_filter_shiftdispatch.py` turns verified `fixtures.jsonl` cases into pre-scored offline GRPO rows.
+It refuses any case whose ID or normalized prompt appears in the dev or sealed manifests, re-verifies every gold
+answer through the frozen scorer, and rolls out N completions per case against a vLLM chat endpoint with the
+frozen dated system message and temperature alone (no `top_p`/`top_k`/`min_p`/`repetition_penalty` cut). Each
+completion is scored by `score_response` into a stage-shaped reward (parse `0.0`, schema `0.2`, semantic `0.7`,
+strict `1.0`); only Goldilocks groups (1-6 strict passes out of 8 by default) reach
+`shiftdispatch_grpo_offline.jsonl`, whose rows feed `competition/infra/offline-grpo-ministral3-8b-shiftdispatch.yaml`.
+Iterate by regenerating rollouts from each round's merged checkpoint. Online GRPO is not used: Halo 1.3.0's RLVR
+terms grade a `\boxed{}` answer, which this task's unfenced JSON output cannot match.
+
 ## Development evaluator manifest
 
 `dev_manifest.json` supplies 60 development-only cases, balanced at 20 per decision class. The 20 families
