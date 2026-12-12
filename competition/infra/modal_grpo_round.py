@@ -8,6 +8,7 @@ volume under /artifacts/grpo/round1. No step touches the network at runtime.
     modal run competition/infra/modal_grpo_round.py
 """
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -109,6 +110,7 @@ def _run(command, *, timeout=None, log_path=None):
 def build_cases() -> dict:
     # Renamed family variants, not the raw SFT corpus: the model passes its own training
     # prompts near-perfectly, so the Goldilocks signal lives on the renamed surfaces.
+    shutil.rmtree(CORPUS_DIR, ignore_errors=True)
     _run(
         [
             sys.executable,

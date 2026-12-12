@@ -11,6 +11,7 @@ manifest is never read.
 """
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -120,6 +121,7 @@ eval_image = _stage_files(
 
 @app.function(image=halo_image, cpu=4.0, memory=16384, timeout=3600, volumes={"/artifacts": vol})
 def expand() -> dict:
+    shutil.rmtree(CORPUS_DIR, ignore_errors=True)
     _run(
         [
             sys.executable,
