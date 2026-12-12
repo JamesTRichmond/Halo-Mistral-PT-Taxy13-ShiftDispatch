@@ -120,9 +120,19 @@ async def rollout_case(client, sem, endpoint, model, system, row, n_rollouts, te
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    # vLLM serves n completions in one non-streaming response, so a queued batch can sit silent for
+    # minutes before its first byte: the read timeout is the generous one, retries absorb a dropped
+    # connection mid-run.
     async with sem:
-        response = await client.post(f"{endpoint.rstrip('/')}/chat/completions", json=payload)
-        response.raise_for_status()
+        for attempt in (1, 2, 3):
+            try:
+                response = await client.post(f"{endpoint.rstrip('/')}/chat/completions", json=payload)
+                response.raise_for_status()
+                break
+            except httpx.TransportError:
+                if attempt == 3:
+                    raise
+                await asyncio.sleep(5 * attempt)
         data = response.json()
 
     completions = [choice["message"]["content"] for choice in data["choices"]]
@@ -163,7 +173,9 @@ async def run_pipeline(args):
     pass_hist = Counter()
     kept = []
     stage_hist = Counter()
-    async with httpx.AsyncClient(timeout=args.timeout) as client:
+    timeout = httpx.Timeout(30.0, read=args.timeout, write=60.0, pool=args.timeout)
+    completed = 0
+    async with httpx.AsyncClient(timeout=timeout) as client:
         tasks = [
             rollout_case(
                 client,
@@ -180,6 +192,9 @@ async def run_pipeline(args):
         ]
         for coro in asyncio.as_completed(tasks):
             row, completions, rewards, stages = await coro
+            completed += 1
+            if completed % 100 == 0:
+                sys.stdout.write(f"rollouts: {completed}/{len(rows)} cases scored\n")
             stage_hist.update(stages)
             strict_passes = sum(reward == STRICT_REWARD for reward in rewards)
             pass_hist[strict_passes] += 1
@@ -236,7 +251,7 @@ def parse_args(argv=None):
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--max-tokens", type=int, default=2048)
     parser.add_argument("--concurrency", type=int, default=16)
-    parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument("--timeout", type=float, default=900.0)
     parser.add_argument("--out-dir", default="data/shiftdispatch_rlvr")
     parser.add_argument("--dry-run", action="store_true", help="verify cases and held-out separation, then exit")
     return parser.parse_args(argv)

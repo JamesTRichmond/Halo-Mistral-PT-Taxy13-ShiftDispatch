@@ -51,6 +51,7 @@ MODEL_NAME = "shiftdispatch-sft"
 VLLM_PORT = 8000
 HEALTH_TIMEOUT_SECONDS = 900
 CONCURRENCY = 8
+ROLLOUT_TIMEOUT_SECONDS = 900
 GRPO_VARIANTS = 2
 
 app = modal.App("shiftdispatch-h200-grpo-round1")
@@ -146,6 +147,8 @@ def rollout_and_filter() -> dict:
         MODEL_NAME,
         "--concurrency",
         str(CONCURRENCY),
+        "--timeout",
+        str(ROLLOUT_TIMEOUT_SECONDS),
         "--out-dir",
         str(RLVR_DIR),
     ]
@@ -197,7 +200,11 @@ def rollout_and_filter() -> dict:
         _run(generator, timeout=3600, log_path=ROUND_DIR / "generator.log")
     finally:
         server.terminate()
-        server.wait(timeout=120)
+        try:
+            server.wait(timeout=180)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=60)
         server_log.write_text(server.stdout.read(), encoding="utf-8")
     vol.commit()
     return {"offline_dataset": str(RLVR_DIR / "shiftdispatch_grpo_offline.jsonl")}
