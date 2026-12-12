@@ -193,6 +193,7 @@ def dev_eval() -> dict:
             raise FileNotFoundError(
                 f"pinned tokenizer not found at {TOKENIZER_SOURCE}; it is staged by a held-out eval run"
             )
+        tokenizer_dst.parent.mkdir(parents=True, exist_ok=True)
         _run(["cp", "-r", str(TOKENIZER_SOURCE), str(tokenizer_dst)])
     out_dir = DEV_EVAL_DIR / "sft_eval"
     _run(
