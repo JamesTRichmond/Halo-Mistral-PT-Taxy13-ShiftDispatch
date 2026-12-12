@@ -112,7 +112,7 @@ eval_image = _stage_files(
     modal.Image.from_registry(VLLM_IMAGE, add_python="3.12")
     .entrypoint([])
     .pip_install("torch==2.11.0", index_url="https://download.pytorch.org/whl/cu130")
-    .run_commands("python -c 'import torch, transformers, jsonschema'"),
+    .pip_install("transformers==5.24.1", "jsonschema==4.26.0"),
     EVAL_STAGED,
 ).env({"PYTHONPATH": str(REMOTE)})
 
