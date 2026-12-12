@@ -204,13 +204,25 @@ def rollout_and_filter() -> dict:
     block_network=True,
 )
 def train() -> dict:
+    # `dataset` accepts a list in the config schema, so the CLI cannot cast it from a string:
+    # write the run's paths into a runtime copy of the YAML instead of overriding them.
+    staged = (REMOTE / CFG).read_text(encoding="utf-8")
+    dataset_line = next(line for line in staged.splitlines() if line.startswith("dataset:"))
+    runtime_yaml = ROUND_DIR / "runtime_grpo.yaml"
+    runtime_yaml.parent.mkdir(parents=True, exist_ok=True)
+    runtime_yaml.write_text(
+        staged.replace(dataset_line, f"dataset: {RLVR_DIR / 'shiftdispatch_grpo_offline.jsonl'}"),
+        encoding="utf-8",
+    )
+    report_path = RLVR_DIR / "rlvr_filter_report.json"
+    if report_path.is_file():
+        sys.stdout.write(f"filter_report\n{report_path.read_text(encoding='utf-8')}\n")
     _run(
         [
             "halo",
             "launch",
             "grpo/offline",
-            str(REMOTE / CFG),
-            f"--dataset={RLVR_DIR / 'shiftdispatch_grpo_offline.jsonl'}",
+            str(runtime_yaml),
             f"--model_name_or_path={MERGED_DIR}",
             f"--output_dir={CHECKPOINT_DIR}",
             "--report_to=none",
@@ -223,11 +235,19 @@ def train() -> dict:
 
 
 @app.local_entrypoint()
-def main():
-    sys.stdout.write("[1/3] building verified case corpus (CPU)...\n")
-    sys.stdout.write(f"{build_cases.remote()}\n")
-    sys.stdout.write("[2/3] serving SFT checkpoint and filtering rollouts (H200)...\n")
-    sys.stdout.write(f"{rollout_and_filter.remote()}\n")
-    sys.stdout.write("[3/3] training offline GRPO (H200)...\n")
-    sys.stdout.write(f"{train.remote()}\n")
+def main(stage: str = "all"):
+    stages = {"build", "rollout", "train"}
+    selected = stages if stage == "all" else {stage}
+    unknown = selected - stages
+    if unknown:
+        raise SystemExit(f"unknown stage(s) {sorted(unknown)}; pick from {sorted(stages)} or all")
+    if "build" in selected:
+        sys.stdout.write("[1/3] building verified case corpus (CPU)...\n")
+        sys.stdout.write(f"{build_cases.remote()}\n")
+    if "rollout" in selected:
+        sys.stdout.write("[2/3] serving SFT checkpoint and filtering rollouts (H200)...\n")
+        sys.stdout.write(f"{rollout_and_filter.remote()}\n")
+    if "train" in selected:
+        sys.stdout.write("[3/3] training offline GRPO (H200)...\n")
+        sys.stdout.write(f"{train.remote()}\n")
     sys.stdout.write(f"GRPO_ROUND_COMPLETE output={ROUND_DIR}\n")
