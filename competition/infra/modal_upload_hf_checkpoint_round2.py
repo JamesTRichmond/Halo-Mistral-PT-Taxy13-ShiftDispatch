@@ -38,7 +38,9 @@ def _sha256(path: Path) -> str:
 
 
 def _verify_and_hash() -> dict:
-    if not (MERGED_DIR / "config.json").is_file() or not (MERGED_DIR / "adapter_config.json").exists():
+    # A merged checkpoint has config.json and weight shards but no adapter_config.json; the
+    # adapter directory is the one that must carry it.
+    if not (MERGED_DIR / "config.json").is_file() or not any(MERGED_DIR.glob("*.safetensors")):
         raise FileNotFoundError(f"round-2 merged checkpoint incomplete under {MERGED_DIR}")
     if not (ADAPTER_DIR / "adapter_config.json").is_file():
         raise FileNotFoundError(f"round-2 LoRA adapter not found under {ADAPTER_DIR}")
