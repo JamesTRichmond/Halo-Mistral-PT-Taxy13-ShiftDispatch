@@ -26,6 +26,11 @@ tags:
 - ft-mistral
 - shiftdispatch
 - structured-output
+configs:
+- config_name: conversations
+  data_files: conversations.jsonl
+- config_name: fixtures
+  data_files: fixtures.jsonl
 ---
 
 # ShiftDispatch SFT Round-2 Corpus (2,100 rows)
@@ -42,7 +47,7 @@ and the full Stage-1 verification gates, with zero dev/sealed leakage flags.
 - **`conversations.jsonl`**: Halo SFT conversations (`prompt` message list with the frozen
   dated system message and the serialized gold answer), the exact training format.
 - **`verification.json`**: the Stage-1 gate report over the whole expanded set
-  (`4200` scorer passes across fixtures, groups balanced per family and decision class).
+  (`2,100` rows, `2,100` scorer passes, groups balanced per family and decision class).
 
 Used to train [`jamestrichmond/shiftdispatch-ministral-3-8b-sft`](https://huggingface.co/jamestrichmond/shiftdispatch-ministral-3-8b-sft)
 (round 2: 463/720 held-out strict case success, 165/180 dev) with White Circle Halo for the
