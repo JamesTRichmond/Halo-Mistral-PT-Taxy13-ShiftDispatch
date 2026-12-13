@@ -15,22 +15,22 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-We added the ShiftDispatch post-training dataset builder (`data-generation/shiftdispatch/build_sft_fixtures.py`), reviewed EPA Section 608 and labeled fictional employer policy packets (`competition/sources/`), deterministic strict-success JSON schema and citation evaluator (`competition/evaluation/`), and Halo LoRA SFT recipe (`competition/infra/sft_shiftdispatch.yaml`). On `mistralai/Ministral-3-8B-Instruct-2512-BF16`, the recipe adapts all 238 language-model projections while leaving the Pixtral vision tower untouched and pins `current_date: 2026-12-04` in the explicit system message so prompt tokenization does not drift with the host calendar. Counterfactual decision triples teach unfenced schema-valid recommendations (`PERMITTED`, `BLOCKED`, `MATERIALLY_UNCERTAIN`) grounded strictly in case-supplied evidence, approval, and missing-fact catalogs.
+Round 2 (final): the verified 420-row corpus is expanded to 2,100 rows with renamed family variants (`data-generation/shiftdispatch/expand_sft_corpus.py`, every row re-verified through the frozen scorer, zero leakage flags) and the same LoRA recipe is retrained end-to-end on Modal (`competition/infra/modal_sft_round2.py`: expand, train, merge, dev gate). Round 1 added the ShiftDispatch post-training dataset builder (`data-generation/shiftdispatch/build_sft_fixtures.py`), reviewed EPA Section 608 and labeled fictional employer policy packets (`competition/sources/`), deterministic strict-success JSON schema and citation evaluator (`competition/evaluation/`), and Halo LoRA SFT recipe (`competition/infra/sft_shiftdispatch.yaml`). On `mistralai/Ministral-3-8B-Instruct-2512-BF16`, the recipe adapts all 238 language-model projections while leaving the Pixtral vision tower untouched and pins `current_date: 2026-12-04` in the explicit system message so prompt tokenization does not drift with the host calendar. Counterfactual decision triples teach unfenced schema-valid recommendations (`PERMITTED`, `BLOCKED`, `MATERIALLY_UNCERTAIN`) grounded strictly in case-supplied evidence, approval, and missing-fact catalogs.
 
 ## Result
 
 - Metric: strict case success (percent)
 - Conditions: temperature 0.2, top_p 1.0, top_k 0, max_new_tokens 2048, seeds 17/43/101, current_date 2026-12-04
-- Headline numbers (`baseline`, `value`, `repeats`, `seed`, `points`): pending final evaluation execution and publication authorization.
+- Headline numbers (`baseline`, `value`, `repeats`, `seed`, `points`): baseline 0.0% (0/720), value 64.31% (463/720, run 20261213T011600Z-heldout240-round2, +14 completions over round 1's 449/720), repeats 3 (seeds 17/43/101), seed 17, points +64.31pp vs base / +1.95pp vs round 1. Per class: MATERIALLY_UNCERTAIN 240/240, BLOCKED 122/240, PERMITTED 101/240. Dev gate held at 165/180 (91.67%).
 
 ## How to reproduce
 
 ```bash
-# Training command (finetune.command); final run.command and finetune.eval_command populated upon public artifact release:
-halo launch sft competition/infra/sft_shiftdispatch.yaml -n 1 --report_to=none
+# Training (finetune.command): expand corpus, train, merge, dev-gate on one H200 via Modal
+modal run competition/infra/modal_sft_round2.py
 ```
 
-- GPUs: 1 (`hardware` and `minutes` recorded upon final evaluation run).
+- GPUs: 1 (H200); the eval command takes ~45 minutes.
 
 ## What it builds on
 
