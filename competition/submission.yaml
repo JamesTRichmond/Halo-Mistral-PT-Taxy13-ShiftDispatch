@@ -113,7 +113,7 @@ finetune:
   generated_with: []    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 competition/evaluation/run_eval.py --model jamestrichmond/shiftdispatch-ministral-3-8b-sft --manifest data-generation/shiftdispatch/eval_manifest.json --seeds 17 43 101 --output-dir /tmp/shiftdispatch-eval-out"
   eval_data: "data-generation/shiftdispatch/eval_manifest.json"
-  post: "https://x.com/JamesTRichmond/status/2130558792832028981"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/JamesTRichmond/status/2132160501475848560"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
