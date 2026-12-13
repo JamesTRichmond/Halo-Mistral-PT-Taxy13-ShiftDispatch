@@ -108,7 +108,7 @@ finetune:
   checkpoint: "https://huggingface.co/jamestrichmond/shiftdispatch-ministral-3-8b-sft"
   recipe: "competition/infra/sft_shiftdispatch.yaml"
   command: "modal run competition/infra/modal_sft_round2.py"
-  dataset: "https://huggingface.co/datasets/jamestrichmond/shiftdispatch-sft-420"
+  dataset: "https://huggingface.co/datasets/jamestrichmond/shiftdispatch-sft-2100"
   dataset_code: "data-generation/shiftdispatch/expand_sft_corpus.py"
   generated_with: []    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 competition/evaluation/run_eval.py --model jamestrichmond/shiftdispatch-ministral-3-8b-sft --manifest data-generation/shiftdispatch/eval_manifest.json --seeds 17 43 101 --output-dir /tmp/shiftdispatch-eval-out"
