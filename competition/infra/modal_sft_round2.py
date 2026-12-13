@@ -198,6 +198,8 @@ def dev_eval() -> dict:
         tokenizer_dst.parent.mkdir(parents=True, exist_ok=True)
         _run(["cp", "-r", str(TOKENIZER_SOURCE), str(tokenizer_dst)])
     out_dir = DEV_EVAL_DIR / "sft_eval"
+    # The evaluator requires a fresh output directory; a crashed attempt must not block a rerun.
+    shutil.rmtree(out_dir, ignore_errors=True)
     _run(
         [
             sys.executable,
